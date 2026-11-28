@@ -7,6 +7,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.shoutboxapp.shoutbox.BuildConfig
 import com.shoutboxapp.shoutbox.PermissionManager
 import com.shoutboxapp.shoutbox.PermissionManagerSingleton
 import com.shoutboxapp.shoutbox.SharedPreferenceStore
@@ -36,7 +37,7 @@ class ShoutsViewModel(savedStateHandle: SavedStateHandle, private val repository
    private val _state = MutableStateFlow(ShoutsState())
    val state: StateFlow<ShoutsState> = _state.asStateFlow()
    private var webSocketClient: WebSocketClient? = null
-   private val uri = URI("ws://103.160.145.251:8080/ws") // ws://143.244.133.253:8080/ws ws://10.0.2.2:8080/ws
+   private val uri = URI(BuildConfig.WS_URL)
 
    private val _errorMessage = MutableStateFlow<String?>(null)
    val errorMessage: StateFlow<String?> = _errorMessage

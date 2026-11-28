@@ -1,4 +1,4 @@
-import io.grpc.internal.SharedResourceHolder.release
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -7,13 +7,22 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Machine-specific values (signing keys, local server URL) live in the untracked local.properties.
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("/Users/ankurgupta/android_shoutbox_keys/android_keystore/keystore.jks")
-            storePassword = "6KStore#Pass"
-            keyAlias = "key0"
-            keyPassword = "6KPass#"
+        create("release") {
+            val keystoreFile = localProps.getProperty("shoutbox.keystore.file")
+            if (keystoreFile != null) {
+                storeFile = file(keystoreFile)
+                storePassword = localProps.getProperty("shoutbox.keystore.password")
+                keyAlias = localProps.getProperty("shoutbox.key.alias")
+                keyPassword = localProps.getProperty("shoutbox.key.password")
+            }
         }
     }
     namespace = "com.shoutboxapp.shoutbox"
@@ -23,8 +32,8 @@ android {
         applicationId = "com.shoutboxapp.shoutbox"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 9
+        versionName = "1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -35,13 +44,13 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
+            val debugWsUrl = localProps.getProperty("shoutbox.debug.wsUrl") ?: "ws://10.0.2.2:8080/ws"
+            buildConfigField("String", "WS_URL", "\"$debugWsUrl\"")
         }
         release {
+            buildConfigField("String", "WS_URL", "\"ws://103.160.145.251:8080/ws\"")
             ndk {
                 debugSymbolLevel = "FULL" // FULL generates symbols for all C/C++ code
-            }
-            packaging {
-                "**/*.so"
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -49,7 +58,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -58,6 +67,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.4.3"
