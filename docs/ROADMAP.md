@@ -8,20 +8,26 @@ Status key: `todo` · `in progress` · `blocked (reason)` · `done`
 
 ---
 
-## M1: Foundation cleanup (status: todo)
+## M1: Foundation cleanup (status: done on branch `m1-foundation`, awaiting merge)
 Make the existing app a safe base before adding features. No backend dependency.
 
-- [ ] Move keystore path and passwords out of `app/build.gradle.kts` into `local.properties` (and rotate them)
-- [ ] Add a real `release` signing config (currently release is signed with the `debug` config)
-- [ ] Server URL comes from `BuildConfig`, set per build type (debug → `10.0.2.2`, release → prod)
-- [ ] Add Hilt (dependency injection) so ViewModels and repositories are created properly and survive rotation
-- [ ] One Room database (merge `app_database` / `notification_database` / `name_database`), built once
-- [ ] Move WebSocket code out of `ShoutsViewModel` into a `ShoutboxSocket` / repository class
-- [ ] Build and parse JSON with kotlinx.serialization (no hand-built strings)
-- [ ] Fix chat history duplication (replace the list from Room, don't append)
-- [ ] Remove dead code (old TCP chat, unused workers/services, `ExperimentScreen`, `SharedPreferenceStore`, `AppNavigation.kt`)
-- [ ] Remove `runBlocking` from `MainActivity`
-- [ ] Reconnect with backoff instead of immediately
+- [x] Move keystore path and passwords out of `app/build.gradle.kts` into `local.properties`
+- [ ] **Owner action:** change the keystore/key passwords (the old ones are still in git history)
+- [x] Add a real `release` signing config (same key as before; debug now uses the standard debug key)
+- [x] Server URL comes from `BuildConfig.WS_URL`, set per build type (debug → `10.0.2.2`, release → prod)
+- [x] Add Hilt (dependency injection) so ViewModels and repositories are created properly and survive rotation
+- [x] One Room database (`AppDatabase`, migration 2→3; `LegacyDataImporter` copies the old name)
+- [x] Move WebSocket code out of `ShoutsViewModel` into `ShoutboxSocket` + `ShoutRepository`
+- [x] Build and parse JSON with kotlinx.serialization (no hand-built strings)
+- [x] Fix chat history duplication (Room is the single source of truth)
+- [x] Remove dead code (old TCP chat, unused workers/services, `ExperimentScreen`, `SharedPreferenceStore`, `AppNavigation.kt`)
+- [x] Remove `runBlocking` from `MainActivity`
+- [x] Reconnect with backoff (1s → 30s) instead of immediately
+
+## M1.5: Toolchain upgrade (status: todo, recommended before M2/M3)
+- [ ] Upgrade AGP 8.1 / Kotlin 1.8.10 / Gradle 8.0 to current versions (Kotlin 2.x + Compose compiler plugin).
+  Several libraries are pinned to old versions because of Kotlin 1.8 (kotlinx-serialization 1.5.1, Hilt 2.46.1),
+  and Credential Manager (Google Sign-In, M3) will likely need a newer toolchain.
 
 ## M2: Backend API v2 client (status: blocked: open-questions 1–5)
 - [ ] Kotlin data classes for every request, response and push (from the agreed wire format)

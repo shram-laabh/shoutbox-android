@@ -19,29 +19,37 @@ The owner isn't fluent in Kotlin/Compose. Explain Android decisions briefly in p
 Prefer conventional, well-documented patterns. Keep changes small and reviewable: one roadmap item per branch/PR.
 
 ## Build & run
-- Debug build: `./gradlew assembleDebug`
+- Debug build: `./gradlew assembleDebug` (release builds need the signing keys in `local.properties`, see `shoutbox.keystore.*`)
 - Unit tests: `./gradlew test`
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (pre-M1, legacy)
-- `MainActivity` builds `NameViewModel` and `ShoutsViewModel` by hand (no DI) and hosts a Compose `NavHost`:
-  `launch` → `name` → `chat/{dataKey}`.
-- `viewmodels/ShoutsViewModel.kt` holds nearly all logic: the Java-WebSocket client, hand-built JSON
-  (`type: token | chat`), location sending, the Room writes, and the chat state.
-- Room: `notification/` package. Three databases exist by accident
-  (`app_database`, `notification_database`, `name_database`); M1 merges them.
-- FCM: `PushNotificationService` saves data payloads to Room and shows notifications.
-- Location: `PermissionManagerSingleton` → `PermissionManager` → FusedLocationProvider.
-- `NetworkMonitor` triggers WebSocket reconnects.
-- Dead code slated for removal in M1: `ChatViewModel`, `ChatServerRepository`, `ChatScreen`, `ExperimentScreen`,
-  `NotificationForegroundService`, `SaveNotificationJobService`, `SaveNotificationWorker`,
-  `notificationworker/`, `SharedPreferenceStore`, `AppNavigation.kt`, `repositories/Websocket.kt`.
+## Current architecture (after M1)
+- `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI. `di/DatabaseModule` provides `AppDatabase` + DAOs;
+  everything else uses `@Inject constructor`.
+- `MainActivity` (`@AndroidEntryPoint`) gets activity-scoped `ShoutsViewModel` / `NameViewModel` via
+  `by viewModels()`. It asks for location permission once, forwards the FCM token, network-available and
+  onResume events to `ShoutsViewModel`, and hosts the NavHost: `launch` → `name` → `chat` (`Routes`).
+- Data layer (`data/`):
+  - `remote/ShoutboxSocket`: Java-WebSocket client, `BuildConfig.WS_URL`, exponential backoff, exposes
+    `isConnected` / `incoming`.
+  - `remote/Protocol`: kotlinx.serialization types for the **v1** protocol (`type: token|chat`,
+    responses keyed by `typeofresponse`). M2 replaces this.
+  - `ShoutRepository`: registers on every (re)connect once FCM token + location are known, parses
+    incoming messages, writes them to Room. `messages` Flow reads Room (single source of truth).
+  - `NameRepository`: saved display name; runs `LegacyDataImporter` before first read.
+  - `local/AppDatabase`: one Room DB, file `notification_database`, v3 (`notification_table`, `name_table`).
+- `location/LocationProvider`: reads location (never requests permission).
+- `PushNotificationService` (`@AndroidEntryPoint`): FCM data → Room; notification payload → system notification.
+- `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
+- Tests: `app/src/test/.../data/remote/ProtocolTest.kt` (JVM). `AppMainUiTest` (instrumented) is old and needs a backend.
 
-Update this section as M1 lands; it should always describe the code as it is.
+Toolchain is old (AGP 8.1.2, Kotlin 1.8.10, Gradle 8.0, Compose compiler 1.4.3). Build with Android Studio's
+JBR: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` (system JDK 21 is too new for Gradle 8.0).
+Update this section whenever the architecture changes.
 
-## Conventions (target, applied from M1 on)
+## Conventions
 - JSON via kotlinx.serialization data classes, never string templates.
-- Dependencies via Hilt; ViewModels obtained with `hiltViewModel()`.
+- Dependencies via Hilt; ViewModels are `@HiltViewModel`, currently activity-scoped via `by viewModels()` in MainActivity.
 - UI state exposed as `StateFlow` from ViewModels; screens collect with `collectAsStateWithLifecycle()`.
 - No secrets in tracked files; signing config and server URLs come from `local.properties` / `BuildConfig`.
