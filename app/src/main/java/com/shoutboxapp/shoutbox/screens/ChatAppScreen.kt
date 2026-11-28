@@ -304,6 +304,6 @@ fun TimeDisplay(timestamp: Long){
 }
 @Preview(showBackground = true)
 @Composable
-fun ChatAppScreenPreview() {
-    ChatScreen()
+fun MessageBoxPreview() {
+    MessageBox("Shouter", "Hello from nearby!", 1.4, System.currentTimeMillis())
 }

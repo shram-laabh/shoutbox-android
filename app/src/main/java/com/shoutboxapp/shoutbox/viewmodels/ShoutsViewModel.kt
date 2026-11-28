@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import com.shoutboxapp.shoutbox.BuildConfig
 import com.shoutboxapp.shoutbox.PermissionManager
 import com.shoutboxapp.shoutbox.PermissionManagerSingleton
-import com.shoutboxapp.shoutbox.SharedPreferenceStore
 import com.shoutboxapp.shoutbox.notification.NameRepository
 import com.shoutboxapp.shoutbox.notification.NotificationEntity
 import com.shoutboxapp.shoutbox.notification.NotificationRepository
@@ -32,7 +31,6 @@ private const val TAG = "ShoutsViewModel"
 
 class ShoutsViewModel(savedStateHandle: SavedStateHandle, private val repository: NotificationRepository, private val nameRepository: NameRepository, application: Application) : AndroidViewModel(application = Application()){
    val data: String = savedStateHandle["dataKey"]?:"Anonym"
-   private val prevMessages = SharedPreferenceStore(application)
    val notificationRepository = NotificationRepository(application)
    private val _state = MutableStateFlow(ShoutsState())
    val state: StateFlow<ShoutsState> = _state.asStateFlow()

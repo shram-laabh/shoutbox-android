@@ -84,21 +84,13 @@ android {
 }
 
 dependencies {
-    val fragment_version = "1.8.6"
-    implementation("androidx.fragment:fragment:$fragment_version")
     val composeBom = platform("androidx.compose:compose-bom:2025.01.01")
-    implementation("androidx.test:core-ktx:1.6.1")
-    //Work Manager
-    val work_version = "2.9.1"
-    implementation("androidx.work:work-runtime-ktx:$work_version")
     // Room DB
     val room_version = "2.5.0"
     implementation( "androidx.room:room-runtime:$room_version")
-    annotationProcessor ("androidx.room:room-compiler:$room_version")
     ksp("androidx.room:room-compiler:$room_version") // For Kotlin
     implementation ("androidx.room:room-ktx:$room_version")
-    // For Kotlin use:
-    implementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("androidx.test:runner:1.5.2")
     androidTestImplementation("androidx.test:rules:1.5.0")
     implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
@@ -117,7 +109,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-runtime-ktx:2.8.6")
-    implementation("com.google.android.gms:play-services-maps:19.0.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")

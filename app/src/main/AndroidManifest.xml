@@ -41,10 +41,6 @@
             android:authorities="${applicationId}.androidx-startup"
             android:exported="false" />
         <service
-            android:name=".SaveNotificationJobService"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
-        <service
             android:name=".PushNotificationService"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE">
