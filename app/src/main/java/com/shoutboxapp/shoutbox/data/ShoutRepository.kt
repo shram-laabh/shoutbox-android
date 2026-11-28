@@ -1,0 +1,113 @@
+package com.shoutboxapp.shoutbox.data
+
+import android.util.Log
+import com.shoutboxapp.shoutbox.data.local.NotificationDao
+import com.shoutboxapp.shoutbox.data.local.NotificationEntity
+import com.shoutboxapp.shoutbox.data.remote.ChatRequest
+import com.shoutboxapp.shoutbox.data.remote.Protocol
+import com.shoutboxapp.shoutbox.data.remote.RegisterRequest
+import com.shoutboxapp.shoutbox.data.remote.ServerEvent
+import com.shoutboxapp.shoutbox.data.remote.ShoutboxSocket
+import com.shoutboxapp.shoutbox.location.LatLng
+import com.shoutboxapp.shoutbox.location.LocationProvider
+import com.shoutboxapp.shoutbox.screenstates.ChatMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val TAG = "ShoutRepository"
+
+enum class SendResult { SENT, NO_LOCATION, NOT_CONNECTED }
+
+/**
+ * Everything to do with shouts: sending them, receiving them and storing them.
+ *
+ * Incoming shouts are saved to Room, and [messages] reads them back from Room. The database is
+ * the single source of truth, so a message is never shown twice.
+ */
+@Singleton
+class ShoutRepository @Inject constructor(
+    private val socket: ShoutboxSocket,
+    private val messageDao: NotificationDao,
+    private val locationProvider: LocationProvider,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val fcmToken = MutableStateFlow<String?>(null)
+    private val location = MutableStateFlow<LatLng?>(null)
+
+    val isConnected: StateFlow<Boolean> = socket.isConnected
+
+    private val _nearbyUsers = MutableStateFlow(0)
+    val nearbyUsers: StateFlow<Int> = _nearbyUsers.asStateFlow()
+
+    /** The latest 100 messages, oldest first. */
+    val messages: Flow<List<ChatMessage>> = messageDao.getTop100Notifications().map { rows ->
+        rows.asReversed().map { ChatMessage(it.title, it.message, it.distance, it.timestamp) }
+    }
+
+    init {
+        scope.launch {
+            socket.incoming.collect { handleServerMessage(it) }
+        }
+        // Register with the server each time a connection opens and we have both a token and a
+        // location. This also re-registers after a reconnect or a location change.
+        scope.launch {
+            combine(socket.isConnected, fcmToken.filterNotNull(), location.filterNotNull()) { connected, token, loc ->
+                if (connected) {
+                    socket.send(Protocol.encode(RegisterRequest(loc.latitude, loc.longitude, token)))
+                }
+            }.collect {}
+        }
+    }
+
+    fun connect() = socket.connect()
+    fun disconnect() = socket.disconnect()
+    fun reconnectNow() = socket.reconnectNow()
+
+    fun setFcmToken(token: String) {
+        fcmToken.value = token
+    }
+
+    /** Fetches the device location. Returns false if it couldn't (usually: no permission). */
+    suspend fun refreshLocation(): Boolean {
+        val latest = locationProvider.currentLocation() ?: return false
+        location.value = latest
+        return true
+    }
+
+    fun sendShout(username: String, text: String): SendResult {
+        val loc = location.value ?: return SendResult.NO_LOCATION
+        val sent = socket.send(Protocol.encode(ChatRequest(username, loc.latitude, loc.longitude, text)))
+        return if (sent) SendResult.SENT else SendResult.NOT_CONNECTED
+    }
+
+    private suspend fun handleServerMessage(text: String) {
+        when (val event = Protocol.parse(text)) {
+            is ServerEvent.Chat -> {
+                _nearbyUsers.value = event.nearbyUsers
+                messageDao.insert(
+                    NotificationEntity(
+                        title = event.username,
+                        message = event.message,
+                        distance = event.distanceKm,
+                        timestamp = System.currentTimeMillis(),
+                    )
+                )
+                messageDao.deleteOldEntries()
+            }
+            is ServerEvent.NearbyCount -> _nearbyUsers.value = event.nearbyUsers
+            null -> Log.w(TAG, "Ignoring unrecognised message: $text")
+        }
+    }
+}

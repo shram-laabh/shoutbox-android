@@ -1,9 +1,7 @@
 package com.shoutboxapp.shoutbox.screens
 
-import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,8 +21,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -33,16 +29,15 @@ import androidx.compose.ui.graphics.Color.Companion.Green
 import androidx.compose.ui.graphics.Color.Companion.Red
 import androidx.compose.ui.graphics.Color.Companion.White
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
-import com.shoutboxapp.shoutbox.PermissionManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoutboxapp.shoutbox.viewmodels.ShoutsViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -52,47 +47,44 @@ import kotlin.math.ceil
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatAppScreen(
-    navController: NavController,
-    viewModel: ShoutsViewModel,
-    nameVar: String?,
-) {
-    val uiState by viewModel.state.collectAsState()
-    var message by remember { mutableStateOf(TextFieldValue("")) }
+fun ChatAppScreen(viewModel: ShoutsViewModel) {
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
+    val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
+    var message by remember { mutableStateOf("") }
+    var showDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val errorMessage by viewModel.errorMessage.collectAsState()
-    val longitude by viewModel.longitude.collectAsState()
-    val latitude by viewModel.latitude.collectAsState()
-    val permissionManager = remember { PermissionManager(context) } // Initialize directly
-
     val listState = rememberLazyListState()
-    var permissionDone by remember { mutableStateOf(false) }
-    var showDialog by remember { mutableStateOf(false) }
-    var nameString by remember { mutableStateOf("$nameVar") }
-    val focusRequester = remember { FocusRequester() }
-    val interactionSource = remember { MutableInteractionSource() }
     val coroutineScope = rememberCoroutineScope()
+    val lastIndex = (uiState.chatHistory.size - 1).coerceAtLeast(0)
 
+    // Keep the newest message in view.
     LaunchedEffect(uiState.chatHistory.size) {
-        // Request location and get the latitude and longitude via callback
-        if (!permissionDone){
-            permissionDone = true
+        listState.animateScrollToItem(lastIndex)
+    }
+
+    errorMessage?.let {
+        LaunchedEffect(it) {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.clearError()
         }
-        listState.animateScrollToItem(kotlin.math.max(0,uiState.chatHistory.size - 1))
-        val nameFromNavigation = navController.currentBackStackEntry?.arguments?.getString("dataKey")
-        if (nameFromNavigation != null){
-            nameString = nameFromNavigation
+    }
+
+    fun submit() {
+        if (message.isBlank()) {
+            Toast.makeText(context, "Shout is Empty..", Toast.LENGTH_SHORT).show()
+        } else {
+            viewModel.sendShout(message)
+            message = ""
         }
-        viewModel.setName(nameString)
     }
 
     Scaffold(
+        modifier = Modifier.testTag("ChatScreen"),
         topBar = {
             TopAppBar(
-                title = { Text("Total Nearby Users : ${uiState.nearbyUsersNum}",
-                    color = Color.Green) },
-                        colors = TopAppBarDefaults.topAppBarColors(Black),
+                title = { Text("Total Nearby Users : ${uiState.nearbyUsersNum}", color = Color.Green) },
+                colors = TopAppBarDefaults.topAppBarColors(Black),
             )
         },
         bottomBar = {
@@ -106,7 +98,7 @@ fun ChatAppScreen(
                 TextField(
                     value = message,
                     onValueChange = { newValue ->
-                        if (!newValue.text.contains("\n")) {
+                        if (!newValue.contains("\n")) {
                             message = newValue
                         }
                     },
@@ -114,49 +106,17 @@ fun ChatAppScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .focusRequester(focusRequester)
+                        .testTag("ChatMessage")
                         .onFocusChanged { focusState ->
                             if (focusState.isFocused) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(
-                                        kotlin.math.max(
-                                            0,
-                                            uiState.chatHistory.size - 1
-                                        )
-                                    )
-                                }
+                                coroutineScope.launch { listState.animateScrollToItem(lastIndex) }
                             }
                         },
-                    interactionSource = interactionSource,
                     keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        val jsonMessage = """{"type" : "chat",
-                    |"username": "$nameString", 
-                    |"longitude":${longitude},
-                    |"latitude":${latitude},
-                    |"message": "${message.text}"}""".trimMargin()
-                        viewModel.sendMessage(jsonMessage)
-                        message = TextFieldValue("")
-                    })
+                    keyboardActions = KeyboardActions(onSend = { submit() })
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(onClick = {
-                    if (message.text.isEmpty()){
-                        Toast.makeText(context, "Shout is Empty..", Toast.LENGTH_SHORT).show()
-                    }else {
-                        val jsonMessage = """{"type" : "chat",
-                        |"username": "$nameString", 
-                        |"longitude":${longitude},
-                        |"latitude":${latitude},
-                        |"message": "${message.text}"}""".trimMargin()
-                        viewModel.sendMessage(jsonMessage)
-                        errorMessage?.let { message ->
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            viewModel.clearError()  // Reset error state after showing Toast
-                        }
-                        message = TextFieldValue("")
-                    }
-                }) {
+                Button(onClick = { submit() }, modifier = Modifier.testTag("SendChatButton")) {
                     Text("Shout")
                 }
             }
@@ -167,9 +127,7 @@ fun ChatAppScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                Button(onClick = {
-                    showDialog = !showDialog
-                }) {
+                Button(onClick = { showDialog = !showDialog }) {
                     Text("Change My Name")
                 }
                 if (showDialog) {
@@ -177,17 +135,15 @@ fun ChatAppScreen(
                         title = "Enter Your Name",
                         onDismiss = { showDialog = false },
                         onConfirm = {
-                            if (it.length > 3){
-                                nameString = it
+                            if (it.length > 3) {
                                 showDialog = false
-                                viewModel.setName(it)
-                            }else {
+                                viewModel.changeName(it)
+                            } else {
                                 Toast.makeText(context, "Name Length needs to be larger than 3 characters", Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
                 }
-                // Middle Scrollable Window
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
@@ -199,17 +155,13 @@ fun ChatAppScreen(
                 ) {
                     items(uiState.chatHistory) { msg ->
                         Row(
-                            horizontalArrangement = Arrangement
-                                .SpaceEvenly,
-                            verticalAlignment = Alignment
-                                .Top
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.Top
                         ) {
                             MessageBox(msg.user, msg.message, msg.distance, msg.timestamp)
                         }
-                        //Divider(thickness = 2.dp)
                     }
                 }
-                // Bottom Action Buttons
             }
         }
     )

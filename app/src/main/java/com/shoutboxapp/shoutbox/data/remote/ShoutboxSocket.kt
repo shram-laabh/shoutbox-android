@@ -1,0 +1,128 @@
+package com.shoutboxapp.shoutbox.data.remote
+
+import android.util.Log
+import com.shoutboxapp.shoutbox.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.java_websocket.client.WebSocketClient
+import org.java_websocket.handshake.ServerHandshake
+import java.net.URI
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val TAG = "ShoutboxSocket"
+private const val INITIAL_RETRY_MS = 1_000L
+private const val MAX_RETRY_MS = 30_000L
+
+/**
+ * The WebSocket connection to the backend. It only moves text in and out; it doesn't know
+ * what the messages mean (that's [com.shoutboxapp.shoutbox.data.ShoutRepository]).
+ *
+ * After [connect], it stays connected. If the connection drops, it retries after 1s, 2s, 4s
+ * and so on, up to 30s between attempts, until [disconnect] is called.
+ */
+@Singleton
+class ShoutboxSocket @Inject constructor() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val uri = URI(BuildConfig.WS_URL)
+
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private val _incoming = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    /** Every text message received from the server. */
+    val incoming: SharedFlow<String> = _incoming.asSharedFlow()
+
+    private val lock = Any()
+    private var client: WebSocketClient? = null
+    private var reconnectJob: Job? = null
+    private var retryDelayMs = INITIAL_RETRY_MS
+    private var shouldBeConnected = false
+
+    /** Connects unless already connected or connecting. */
+    fun connect() = synchronized(lock) {
+        shouldBeConnected = true
+        openIfNeeded()
+    }
+
+    /** Retries right away instead of waiting out the backoff (e.g. the network just came back). */
+    fun reconnectNow() = synchronized(lock) {
+        if (!shouldBeConnected) return
+        reconnectJob?.cancel()
+        retryDelayMs = INITIAL_RETRY_MS
+        openIfNeeded()
+    }
+
+    fun disconnect() = synchronized(lock) {
+        shouldBeConnected = false
+        reconnectJob?.cancel()
+        client?.close()
+        client = null
+    }
+
+    /** Sends [text]. Returns false if there is no open connection. */
+    fun send(text: String): Boolean {
+        val current = client
+        if (current == null || !current.isOpen) return false
+        return try {
+            current.send(text)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Send failed", e)
+            false
+        }
+    }
+
+    // Call with `lock` held.
+    private fun openIfNeeded() {
+        val current = client
+        // A client that is open or still connecting is left alone.
+        if (current != null && !current.isClosed && !current.isClosing) return
+        // A WebSocketClient can't be reused after closing, so make a fresh one each time.
+        client = createClient().also { it.connect() }
+    }
+
+    private fun scheduleReconnect() = synchronized(lock) {
+        if (!shouldBeConnected || reconnectJob?.isActive == true) return
+        val wait = retryDelayMs
+        retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+        Log.d(TAG, "Reconnecting in ${wait}ms")
+        reconnectJob = scope.launch {
+            delay(wait)
+            synchronized(lock) { if (shouldBeConnected) openIfNeeded() }
+        }
+    }
+
+    private fun createClient() = object : WebSocketClient(uri) {
+        override fun onOpen(handshakedata: ServerHandshake?) {
+            Log.d(TAG, "Connected to $uri")
+            synchronized(lock) { retryDelayMs = INITIAL_RETRY_MS }
+            _isConnected.value = true
+        }
+
+        override fun onMessage(message: String?) {
+            message?.let { _incoming.tryEmit(it) }
+        }
+
+        override fun onClose(code: Int, reason: String?, remote: Boolean) {
+            Log.d(TAG, "Closed: code=$code reason=$reason")
+            _isConnected.value = false
+            scheduleReconnect()
+        }
+
+        // The library calls onClose after a connection error, which schedules the retry.
+        override fun onError(ex: Exception?) {
+            Log.d(TAG, "Socket error: $ex")
+        }
+    }
+}
