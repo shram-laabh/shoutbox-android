@@ -1,19 +1,31 @@
-import io.grpc.internal.SharedResourceHolder.release
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.gms.google-services")
     id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlin.kapt")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.dagger.hilt.android")
+}
+
+// Machine-specific values (signing keys, local server URL) live in the untracked local.properties.
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("/Users/ankurgupta/android_shoutbox_keys/android_keystore/keystore.jks")
-            storePassword = "6KStore#Pass"
-            keyAlias = "key0"
-            keyPassword = "6KPass#"
+        create("release") {
+            val keystoreFile = localProps.getProperty("shoutbox.keystore.file")
+            if (keystoreFile != null) {
+                storeFile = file(keystoreFile)
+                storePassword = localProps.getProperty("shoutbox.keystore.password")
+                keyAlias = localProps.getProperty("shoutbox.key.alias")
+                keyPassword = localProps.getProperty("shoutbox.key.password")
+            }
         }
     }
     namespace = "com.shoutboxapp.shoutbox"
@@ -23,8 +35,8 @@ android {
         applicationId = "com.shoutboxapp.shoutbox"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 9
+        versionName = "1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -35,13 +47,13 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
+            val debugWsUrl = localProps.getProperty("shoutbox.debug.wsUrl") ?: "ws://10.0.2.2:8080/ws"
+            buildConfigField("String", "WS_URL", "\"$debugWsUrl\"")
         }
         release {
+            buildConfigField("String", "WS_URL", "\"ws://103.160.145.251:8080/ws\"")
             ndk {
                 debugSymbolLevel = "FULL" // FULL generates symbols for all C/C++ code
-            }
-            packaging {
-                "**/*.so"
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -49,7 +61,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -58,6 +70,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.4.3"
@@ -74,27 +87,25 @@ android {
 }
 
 dependencies {
-    val fragment_version = "1.8.6"
-    implementation("androidx.fragment:fragment:$fragment_version")
     val composeBom = platform("androidx.compose:compose-bom:2025.01.01")
-    implementation("androidx.test:core-ktx:1.6.1")
-    //Work Manager
-    val work_version = "2.9.1"
-    implementation("androidx.work:work-runtime-ktx:$work_version")
     // Room DB
     val room_version = "2.5.0"
     implementation( "androidx.room:room-runtime:$room_version")
-    annotationProcessor ("androidx.room:room-compiler:$room_version")
     ksp("androidx.room:room-compiler:$room_version") // For Kotlin
     implementation ("androidx.room:room-ktx:$room_version")
-    // For Kotlin use:
-    implementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("androidx.test:runner:1.5.2")
     androidTestImplementation("androidx.test:rules:1.5.0")
     implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation ("com.google.android.gms:play-services-location:21.3.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
+    // 1.5.x is the last line built for Kotlin 1.8
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.5.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+    // Hilt (dependency injection)
+    implementation("com.google.dagger:hilt-android:2.46.1")
+    kapt("com.google.dagger:hilt-compiler:2.46.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation ("org.java-websocket:Java-WebSocket:1.5.2")
     implementation("androidx.navigation:navigation-compose:2.8.6")
     implementation("androidx.core:core-ktx:1.15.0")
@@ -107,7 +118,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-runtime-ktx:2.8.6")
-    implementation("com.google.android.gms:play-services-maps:19.0.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
@@ -116,4 +126,8 @@ dependencies {
     androidTestImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+kapt {
+    correctErrorTypes = true
 }
