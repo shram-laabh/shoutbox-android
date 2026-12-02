@@ -23,6 +23,8 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Unit tests: `./gradlew test`
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
+- Mock backend (no Go server needed): `tools/mock-server/` (Python). Setup and run steps in its README.
+  Self-check: `cd tools/mock-server && .venv/bin/python smoke_test.py`.
 
 ## Current architecture (after M1)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI. `di/DatabaseModule` provides `AppDatabase` + DAOs;
@@ -52,4 +54,8 @@ Update this section whenever the architecture changes.
 - JSON via kotlinx.serialization data classes, never string templates.
 - Dependencies via Hilt; ViewModels are `@HiltViewModel`, currently activity-scoped via `by viewModels()` in MainActivity.
 - UI state exposed as `StateFlow` from ViewModels; screens collect with `collectAsStateWithLifecycle()`.
+- **Mock server stays in sync with the app's protocol.** Any change to what the app sends or expects
+  over the socket (`data/remote/Protocol.kt`, and the v2 types from M2 on) must update
+  `tools/mock-server/mock_server.py` and `smoke_test.py` in the same PR, and the smoke test must pass.
+  Use the mock to test such changes on the emulator before testing against the real backend.
 - No secrets in tracked files; signing config and server URLs come from `local.properties` / `BuildConfig`.

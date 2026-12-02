@@ -5,6 +5,24 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-02: Mock backend added to the repo
+Branch `mock-server` (based on `m1-foundation`).
+
+**Done**
+- `tools/mock-server/`: Python v1 mock backend (`mock_server.py`), `smoke_test.py` (two fake clients:
+  register, chat echo to sender and others, quotes/backslash, string distance, bad input ignored),
+  README, `requirements.txt`. The smoke test passes.
+- Rule added to `CLAUDE.md` Conventions: protocol changes must update the mock and its smoke test in the
+  same PR. Added an M2 roadmap item to rewrite the mock for v2.
+
+**Next**
+- Owner: merge `m1-foundation` first, then this branch.
+- Not yet tried against the app on the emulator in this session (the 2026-11-28 mock was, and this one
+  sends the same messages).
+
+**Notes**
+- The venv lives in `tools/mock-server/.venv` (git-ignored); recreate it with the README setup steps.
+
 ## 2026-11-28 (session 2): M1 foundation cleanup
 Branch `m1-foundation`, 4 commits on top of `main` (docs, build config, dead code, rework). Not merged yet.
 

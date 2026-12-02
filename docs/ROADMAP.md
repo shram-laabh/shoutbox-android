@@ -34,6 +34,7 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [ ] Socket layer: connect, send request, match response by request id, surface server pushes as a Flow
 - [ ] Error-code mapping to user-facing messages
 - [ ] Unit tests for JSON (de)serialization against sample payloads in `docs/api/samples/`
+- [ ] Rewrite `tools/mock-server` for the v2 protocol (same sample payloads) and update its smoke test
 
 ## M3: Auth (status: blocked: open-question 4)
 - [ ] Google Sign-In via Credential Manager → ID token
