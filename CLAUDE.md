@@ -28,21 +28,23 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI. `di/DatabaseModule` provides `AppDatabase` + DAOs;
   everything else uses `@Inject constructor`.
 - `MainActivity` (`@AndroidEntryPoint`) gets activity-scoped `ShoutsViewModel` / `NameViewModel` via
-  `by viewModels()`. It asks for location permission once, forwards the FCM token, network-available and
-  onResume events to `ShoutsViewModel`, and hosts the NavHost: `launch` → `name` → `chat` (`Routes`).
+  `by viewModels()`. It asks for location permission once, forwards network-available and onResume events
+  to `ShoutsViewModel`, and hosts the NavHost: `launch` → `name` → `chat` (`Routes`).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket`: Java-WebSocket client, `BuildConfig.WS_URL`, exponential backoff, exposes
     `isConnected` / `incoming`.
   - `remote/Protocol`: kotlinx.serialization types for the **v1** protocol (`type: token|chat`,
     responses keyed by `typeofresponse`). M2 replaces this.
-  - `ShoutRepository`: registers on every (re)connect once FCM token + location are known, parses
+  - `ShoutRepository`: fetches the FCM token itself (`ensureFcmToken`, retried with backoff and a per-attempt
+    timeout via `data/Retry.kt`; re-triggered on network-available/resume), registers on every (re)connect
+    once FCM token + location are known, refuses to send shouts before that (`SendResult.NOT_REGISTERED`), parses
     incoming messages, writes them to Room. `messages` Flow reads Room (single source of truth).
   - `NameRepository`: saved display name; runs `LegacyDataImporter` before first read.
   - `local/AppDatabase`: one Room DB, file `notification_database`, v3 (`notification_table`, `name_table`).
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data → Room; notification payload → system notification.
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
-- Tests: `app/src/test/.../data/remote/ProtocolTest.kt` (JVM). `AppMainUiTest` (instrumented) is old and needs a backend.
+- Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time). `AppMainUiTest` (instrumented) is old and needs a backend.
 
 Toolchain is old (AGP 8.1.2, Kotlin 1.8.10, Gradle 8.0, Compose compiler 1.4.3). Build with Android Studio's
 JBR: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` (system JDK 21 is too new for Gradle 8.0).
