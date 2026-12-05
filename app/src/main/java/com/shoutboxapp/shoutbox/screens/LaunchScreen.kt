@@ -1,46 +1,35 @@
 package com.shoutboxapp.shoutbox.screens
 
-import android.Manifest
-import android.util.Log
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.shoutboxapp.shoutbox.PermissionManager
-import com.shoutboxapp.shoutbox.PermissionManagerSingleton
+import com.shoutboxapp.shoutbox.Routes
 import com.shoutboxapp.shoutbox.viewmodels.NameViewModel
+import com.shoutboxapp.shoutbox.viewmodels.SavedName
 
+/** Shows a spinner until we know whether a name is saved, then goes to the chat or name screen. */
 @Composable
-fun LaunchScreen(navController: NavController, viewModel: NameViewModel, nameOfUser: String?) {
-    val nameExists by viewModel.nameExists.observeAsState()
+fun LaunchScreen(navController: NavController, viewModel: NameViewModel) {
+    val savedName by viewModel.savedName.collectAsStateWithLifecycle()
 
-    LaunchedEffect(nameExists) {
-        Log.d("DEBUG", "nameExists value: $nameExists")
-        // Run your location launcher logic
-        // Navigate to the appropriate screen
-        when (nameExists) {
-            true -> navController.navigate("chat/${nameOfUser}") {
-                popUpTo("launch") { inclusive = true }
-            }
-            false -> navController.navigate("name") {
-                popUpTo("launch") { inclusive = true }
-            }
-            null -> { /* Do nothing yet, wait for a value */ }
+    LaunchedEffect(savedName) {
+        val destination = when (savedName) {
+            is SavedName.Present -> Routes.CHAT
+            SavedName.Missing -> Routes.NAME
+            SavedName.Loading -> return@LaunchedEffect
+        }
+        navController.navigate(destination) {
+            popUpTo(Routes.LAUNCH) { inclusive = true }
         }
     }
 
-    // Optionally, show a loading UI while the logic runs
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
