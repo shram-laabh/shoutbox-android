@@ -1,6 +1,7 @@
 package com.shoutboxapp.shoutbox.data
 
 import android.util.Log
+import com.google.firebase.messaging.FirebaseMessaging
 import com.shoutboxapp.shoutbox.data.local.NotificationDao
 import com.shoutboxapp.shoutbox.data.local.NotificationEntity
 import com.shoutboxapp.shoutbox.data.remote.ChatRequest
@@ -13,6 +14,7 @@ import com.shoutboxapp.shoutbox.location.LocationProvider
 import com.shoutboxapp.shoutbox.screenstates.ChatMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,12 +24,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "ShoutRepository"
+private const val FCM_TOKEN_TIMEOUT_MS = 20_000L
 
-enum class SendResult { SENT, NO_LOCATION, NOT_CONNECTED }
+enum class SendResult { SENT, NO_LOCATION, NOT_CONNECTED, NOT_REGISTERED }
 
 /**
  * Everything to do with shouts: sending them, receiving them and storing them.
@@ -75,8 +81,30 @@ class ShoutRepository @Inject constructor(
     fun disconnect() = socket.disconnect()
     fun reconnectNow() = socket.reconnectNow()
 
-    fun setFcmToken(token: String) {
-        fcmToken.value = token
+    private var tokenJob: Job? = null
+
+    /**
+     * Makes sure we have the Firebase push token, which the server needs before it accepts us.
+     * Fetching it can fail (no network, Google services briefly unavailable), so it keeps retrying
+     * with growing waits. Calling this again (e.g. when the network comes back) restarts the
+     * retries straight away instead of waiting out the current delay. Does nothing once we have it.
+     */
+    fun ensureFcmToken() {
+        if (fcmToken.value != null) return
+        tokenJob?.cancel()
+        tokenJob = scope.launch {
+            fcmToken.value = retryWithBackoff(
+                onFailure = { attempt, e, nextMs ->
+                    Log.w(TAG, "Fetching FCM token failed (attempt $attempt), retrying in ${nextMs}ms: $e")
+                },
+            ) {
+                // Firebase can leave the request hanging for minutes when it can't reach Google,
+                // so give each attempt a time limit and count running out as a failure.
+                withTimeoutOrNull(FCM_TOKEN_TIMEOUT_MS) { FirebaseMessaging.getInstance().token.await() }
+                    ?: throw IOException("Timed out after ${FCM_TOKEN_TIMEOUT_MS}ms")
+            }
+            Log.d(TAG, "Got FCM token")
+        }
     }
 
     /** Fetches the device location. Returns false if it couldn't (usually: no permission). */
@@ -88,6 +116,9 @@ class ShoutRepository @Inject constructor(
 
     fun sendShout(username: String, text: String): SendResult {
         val loc = location.value ?: return SendResult.NO_LOCATION
+        // Without the token we haven't registered, so the server won't send the shout back to us
+        // (or, possibly, to anyone). Say so instead of letting it vanish.
+        if (fcmToken.value == null) return SendResult.NOT_REGISTERED
         val sent = socket.send(Protocol.encode(ChatRequest(username, loc.latitude, loc.longitude, text)))
         return if (sent) SendResult.SENT else SendResult.NOT_CONNECTED
     }

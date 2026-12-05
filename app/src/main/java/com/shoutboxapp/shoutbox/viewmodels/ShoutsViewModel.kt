@@ -41,6 +41,7 @@ class ShoutsViewModel @Inject constructor(
 
     init {
         shoutRepository.connect()
+        shoutRepository.ensureFcmToken()
         refreshLocation()
     }
 
@@ -55,6 +56,10 @@ class ShoutsViewModel @Inject constructor(
                 _errorMessage.value = "Not connected. Retrying…"
                 shoutRepository.reconnectNow()
             }
+            SendResult.NOT_REGISTERED -> {
+                _errorMessage.value = "Still setting up the connection. Try again in a moment."
+                shoutRepository.ensureFcmToken()
+            }
         }
     }
 
@@ -62,14 +67,16 @@ class ShoutsViewModel @Inject constructor(
         viewModelScope.launch { nameRepository.setName(name) }
     }
 
-    fun setFcmToken(token: String) = shoutRepository.setFcmToken(token)
-
     fun onLocationPermissionGranted() = refreshLocation()
 
-    fun onNetworkAvailable() = shoutRepository.reconnectNow()
+    fun onNetworkAvailable() {
+        shoutRepository.reconnectNow()
+        shoutRepository.ensureFcmToken()
+    }
 
     fun onAppResumed() {
         shoutRepository.reconnectNow()
+        shoutRepository.ensureFcmToken()
         refreshLocation()
     }
 
