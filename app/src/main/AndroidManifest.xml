@@ -14,7 +14,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:name=".notification.NotificationDbApp"
+        android:name=".ShoutboxApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -40,10 +40,6 @@
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
             android:exported="false" />
-        <service
-            android:name=".SaveNotificationJobService"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
         <service
             android:name=".PushNotificationService"
             android:exported="true"
