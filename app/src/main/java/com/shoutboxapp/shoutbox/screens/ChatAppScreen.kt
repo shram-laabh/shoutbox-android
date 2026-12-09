@@ -73,9 +73,8 @@ fun ChatAppScreen(viewModel: ShoutsViewModel) {
     fun submit() {
         if (message.isBlank()) {
             Toast.makeText(context, "Shout is Empty..", Toast.LENGTH_SHORT).show()
-        } else {
-            viewModel.sendShout(message)
-            message = ""
+        } else if (viewModel.sendShout(message)) {
+            message = "" // only clear once it's actually sent; on failure keep it so the user can retry
         }
     }
 

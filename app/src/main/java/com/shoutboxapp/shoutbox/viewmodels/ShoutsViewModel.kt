@@ -45,8 +45,13 @@ class ShoutsViewModel @Inject constructor(
         refreshLocation()
     }
 
-    fun sendShout(text: String) {
-        when (shoutRepository.sendShout(state.value.username, text)) {
+    /**
+     * Sends a shout. Returns true if it went out, false if it couldn't (an error message is shown),
+     * so the screen knows whether to clear the text box or keep it for another try.
+     */
+    fun sendShout(text: String): Boolean {
+        val result = shoutRepository.sendShout(state.value.username, text)
+        when (result) {
             SendResult.SENT -> Unit
             SendResult.NO_LOCATION -> {
                 _errorMessage.value = "Location is needed to shout. Allow location access in Settings."
@@ -61,6 +66,7 @@ class ShoutsViewModel @Inject constructor(
                 shoutRepository.ensureFcmToken()
             }
         }
+        return result == SendResult.SENT
     }
 
     fun changeName(name: String) {
