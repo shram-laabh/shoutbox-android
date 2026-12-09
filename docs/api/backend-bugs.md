@@ -12,7 +12,7 @@ Status values: **Open** · **Suspected** (seen in code, not reproduced) · **Fix
 ---
 
 ## BB-1: First registration never gets a nearby-users list, so the user's shouts are dropped
-**Status:** Open · **Severity:** High (a new user can't chat until they reconnect) · **Found:** 2026-12-05
+**Status:** Fixed in backend PR #62 (awaiting merge/deploy) · **Severity:** High (a new user can't chat until they reconnect) · **Found:** 2026-12-05
 
 **Where:** `clientmgmt/manageconn.go` → `respondToTokenMessage`, `addToConnectionRepo`; `HandleMessages`.
 
@@ -32,22 +32,22 @@ registration at 04:15:44 UTC; shouts "bro" and "mhhk" reached the backend (prese
 the app (second registration, user now in DB), a shout was echoed back and
 `Total Notification Sent = 0` was logged.
 
-**Suggested fix:** write the user's location synchronously before `GetNearbyUsers`, or always put
-the registering user into their own list instead of relying on the DB.
+**Fix (PR #62):** always put the registering user into their own list instead of relying on the DB.
+Covered by `TestFirstRegistrationReceivesOwnChat` (0 copies before, 1 after) and verified with a
+fresh app install against the fixed server.
 
-## BB-2: Re-registering adds to the nearby-users list instead of replacing it (duplicates)
-**Status:** Suspected · **Severity:** Medium · **Found:** 2026-12-05
+## BB-2: Re-registering on the same connection duplicates the nearby-users list
+**Status:** Fixed in backend PR #62 (awaiting merge/deploy) · **Severity:** Medium · **Found:** 2026-12-05
 
 **Where:** `addToConnectionRepo` does `Get` → `append` → `Set` on every `type:token`.
 
-The app re-registers after every reconnect (by design: rotation-safe, but network drops happen).
-Each registration appends the nearby tokens again without clearing the old list, so the same
-receiver can appear several times and get each shout more than once. Related to, but not the same
+Reconnecting is fine: `handleDisconnection` deletes the list. But the app also re-sends `type:token`
+on the **same** connection whenever its location changes (e.g. GPS drift when the app is resumed).
+Each such registration appended the nearby tokens again, so receivers got each shout more than once.
+Reproduced by `TestReRegistrationOnSameConnectionDoesNotDuplicateChats`: 2 copies before the fix, 1 after. Related to, but not the same
 as, "Slice aliasing from `connection_repo.Get`" in the backend's `CONCURRENCY.md`.
 
-**To confirm:** register, reconnect twice, send one shout; count how many copies arrive.
-
-**Suggested fix:** rebuild the list on each registration (`Set` a fresh slice) rather than appending.
+**Fix (PR #62):** rebuild the list on each registration instead of appending.
 
 ## BB-3: Users who arrive later don't receive shouts from people already connected
 **Status:** Open · **Tracked in backend:** `CONCURRENCY.md` → "Stale nearby peer list (`connection_repo`)"
@@ -72,8 +72,36 @@ registered (`SendResult.NOT_REGISTERED`), so it no longer triggers this. Other c
 
 The Firebase Admin SDK service-account JSON in the backend repo root was committed in `86e03c2`
 and is not in `.gitignore`. Anyone with read access to the repo (or its history) can send pushes
-and use other Firebase Admin APIs as the project.
+and use other Firebase Admin APIs as the project. `Dockerfile.prod` copies the whole repo
+(`COPY . .`), so the key is also **inside the `shoutbox-images` image on Docker Hub**; if that
+repository is public, the key is public.
 
 **Fix:** in the Firebase / Google Cloud console, create a new key and **revoke the old one**;
-load the key from an environment variable or a mounted file outside the repo; add the filename
-pattern to `.gitignore`. Removing it from history is optional once the old key is revoked.
+load the key from an environment variable or a mounted file outside the repo and image (the path
+is hard-coded in `pushnotif/notif_api.go`); add the filename pattern to `.gitignore` and a
+`.dockerignore`. Removing it from history is optional once the old key is revoked.
+
+## BB-7: Cleaning up an old connection can wipe out the user's new connection
+**Status:** Suspected (seen in code) · **Severity:** Medium · **Found:** 2026-12-07
+
+**Where:** `handleDisconnection` deletes `connection_repo`, `all_connections` and `clients` entries
+keyed by the user's **token**, which the old and new connection share.
+
+If the server notices the old connection dropped *after* the app has reconnected and registered again
+(common: a dead connection is often detected only after a timeout), the cleanup deletes the **new**
+connection's entries. That user then silently stops receiving shouts until they reconnect again.
+
+**Suggested fix:** in `handleDisconnection`, only delete token-keyed entries if they still belong to
+the connection being closed (compare the stored `ws` with the closing one).
+
+## BB-8: Re-registering on one connection starts a second writer on the same socket
+**Status:** Suspected (seen in code) · **Severity:** Medium · **Found:** 2026-12-07
+
+**Where:** `addToLiveConnData` creates a new queue and starts `go ws_q.WriteAndPump()` on every
+`type:token`, even for a connection that already has one. The old writer goroutine keeps running
+(it is never stopped), so two goroutines can write to one socket at once, which gorilla/websocket
+does not allow, and the old one leaks. Related to "`WriteAndPump` never stopped" in the backend's
+`CONCURRENCY.md`.
+
+**Suggested fix:** create the queue and writer once per connection (on first `token`), and on
+re-registration only update the location.
