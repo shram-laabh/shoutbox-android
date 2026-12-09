@@ -7,7 +7,8 @@ single module `:app`, package `com.shoutboxapp.shoutbox`. Backend is a separate 
 ## Start of every session
 1. Read `docs/ROADMAP.md` (what we're building, what's ticked off).
 2. Read the newest entry in `docs/PROGRESS.md` (where we left off).
-3. Backend contract: `docs/api/backend-spec.md`; unresolved gaps: `docs/api/open-questions.md`.
+3. Backend contract: `docs/api/backend-spec.md`; unresolved gaps: `docs/api/open-questions.md`;
+   backend bugs found from the app side: `docs/api/backend-bugs.md` (add new ones there, not in app docs).
 
 ## End of every session
 - Tick finished items in `docs/ROADMAP.md` and update milestone status.
