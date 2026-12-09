@@ -107,6 +107,17 @@ class ShoutRepository @Inject constructor(
         }
     }
 
+    /**
+     * Firebase replaced our push token (it does this occasionally, e.g. after app data is cleared).
+     * Storing it makes the registration above run again on the current connection, so the server
+     * pushes to the new token instead of the dead old one.
+     */
+    fun onNewFcmToken(token: String) {
+        tokenJob?.cancel() // any fetch still retrying is no longer needed
+        fcmToken.value = token
+        Log.d(TAG, "FCM token changed; re-registering with the server")
+    }
+
     /** Fetches the device location. Returns false if it couldn't (usually: no permission). */
     suspend fun refreshLocation(): Boolean {
         val latest = locationProvider.currentLocation() ?: return false
