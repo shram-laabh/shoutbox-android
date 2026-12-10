@@ -17,6 +17,9 @@ single module `:app`, package `com.shoutboxapp.shoutbox`. Backend is a separate 
 ## Working with the owner
 The owner isn't fluent in Kotlin/Compose. Explain Android decisions briefly in plain terms.
 Prefer conventional, well-documented patterns. Keep changes small and reviewable: one roadmap item per branch/PR.
+**Every PR for the v2 design (Phase 2 / M2–M7: zones, channels, auth, the new protocol) gets the `v2` label**, in
+both `shram-laabh/shoutbox-android` and `shram-laabh/shoutbox-backend` (`gh pr create ... --label v2`). Retrieve them
+with `gh pr list -R <repo> --label v2 --state all`. Phase 0/1 work (fixes to the current v1 app/server) is not labelled.
 
 ## Build & run
 - Debug build: `./gradlew assembleDebug` (release builds need the signing keys in `local.properties`, see `shoutbox.keystore.*`)
