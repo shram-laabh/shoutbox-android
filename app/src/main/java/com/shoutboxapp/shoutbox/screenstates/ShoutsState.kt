@@ -9,7 +9,8 @@ data class ChatMessage(
 )
 
 data class ShoutsState(
-    var chatHistory: MutableList<ChatMessage> = mutableListOf(),
-    var isConnected: Boolean = false,
-    var nearbyUsersNum: Int = 0
+    val chatHistory: List<ChatMessage> = emptyList(),
+    val isConnected: Boolean = false,
+    val nearbyUsersNum: Int = 0,
+    val username: String = "",
 )

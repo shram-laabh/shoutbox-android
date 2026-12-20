@@ -3,5 +3,8 @@ plugins {
     id("com.android.application") version "8.1.2" apply false
     id("org.jetbrains.kotlin.android") version "1.8.10" apply false
     id("com.google.gms.google-services") version "4.4.2" apply false
+    id("org.jetbrains.kotlin.kapt") version "1.8.10" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "1.8.10" apply false
+    id("com.google.dagger.hilt.android") version "2.46.1" apply false
     id( "com.google.devtools.ksp") version "1.8.0-1.0.9"
 }

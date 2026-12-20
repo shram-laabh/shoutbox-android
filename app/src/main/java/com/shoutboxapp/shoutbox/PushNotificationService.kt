@@ -8,15 +8,18 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.shoutboxapp.shoutbox.notification.NotificationEntity
-import com.shoutboxapp.shoutbox.notification.NotificationRepository
+import com.shoutboxapp.shoutbox.data.local.NotificationDao
+import com.shoutboxapp.shoutbox.data.local.NotificationEntity
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.runBlocking
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class PushNotificationService : FirebaseMessagingService() {
+    @Inject lateinit var messageDao: NotificationDao
+
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
         // Handle FCM notification
@@ -24,11 +27,6 @@ class PushNotificationService : FirebaseMessagingService() {
         val notification = remoteMessage.notification
         if (remoteMessage.data.isNotEmpty()) {
             val data = remoteMessage.data
-            // Save data payload in Room Database or SharedPreferences
-            // startFGService(data["title"], data["body"])
-            // SaveNotificationToRoom(data["title"], data["body"])
-            // saveNotificationUsingWorker()
-            //scheduleJob(data["title"], data["body"])
             saveDataToRoom(data["user"], data["body"], data["distance"])
             Log.d("PushNotf", "${data["nearbyusers"]}")
         }
@@ -38,25 +36,16 @@ class PushNotificationService : FirebaseMessagingService() {
         }
     }
 
+    // Firebase calls onMessageReceived on a background thread, so blocking here briefly is fine.
     private fun saveDataToRoom(title: String?, body: String?, distance: String?) {
-        Thread {
-            // Save data in Room database (or SharedPreferences)
-            var notifEntity: NotificationEntity? = null
-            title?.let {
-                body?.let {
-                    if (distance != null) {
-                        notifEntity = NotificationEntity(title = title, message =  body, timestamp = System.currentTimeMillis(), distance = distance.toDouble())
-                    }
-                }
-            }
-            CoroutineScope(Dispatchers.IO).launch {
-                Log.d("FGSERVICE", "Inside DB IO Co-routine")
-                if (notifEntity != null){
-                    val notificationRepository = NotificationRepository(applicationContext)
-                    notificationRepository.notificationDao.insert(notifEntity!!)
-                }
-            }
-        }.start()
+        if (title == null || body == null) return
+        val entity = NotificationEntity(
+            title = title,
+            message = body,
+            timestamp = System.currentTimeMillis(),
+            distance = distance?.toDoubleOrNull() ?: 0.0,
+        )
+        runBlocking { messageDao.insert(entity) }
     }
     override fun onNewToken(token: String) {
         super.onNewToken(token)

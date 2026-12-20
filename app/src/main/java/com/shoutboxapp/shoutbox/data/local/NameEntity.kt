@@ -1,4 +1,4 @@
-package com.shoutboxapp.shoutbox.notification
+package com.shoutboxapp.shoutbox.data.local
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
