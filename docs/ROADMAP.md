@@ -38,8 +38,8 @@ Make the existing app a safe base before adding features. No backend dependency.
 ## M3: Auth (status: blocked: open-question 4)
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
 - [ ] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints, enable Play Integrity,
-  set the SMS region policy, add test phone numbers
-- [ ] Add the Firebase Auth library; phone number entry screen (country code + number) → `verifyPhoneNumber`
+  set the SMS region policy to allow India only, add test phone numbers
+- [ ] Add the Firebase Auth library; phone number entry screen (India only: fixed +91, 10-digit number) → `verifyPhoneNumber`
 - [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; auto-fill / instant verification
 - [ ] Get the Firebase ID token and send it to the backend in `userAuth`
 - [ ] `userAuth` on first launch; store access token securely (EncryptedSharedPreferences / DataStore)

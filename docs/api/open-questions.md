@@ -25,8 +25,9 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
      comes with abuse protection and SMS auto-fill, and Firebase is already used for FCM.
    - **Proposed:** the backend keys users by its own `userId` and stores the phone number (and Firebase UID) as
      attributes, so moving to a different OTP provider later doesn't change user identity.
+   - **DECIDED (2026-12-20): India only.** Firebase SMS region policy allows only India (+91); the app's phone screen
+     is fixed to +91 (no country picker).
    - Still open:
-     - Which countries to allow (set Firebase's SMS region policy to match, to limit cost and SMS-pumping fraud).
      - What happens when a phone number changes owner (a new person signs in with an old user's number)?
      - Owner setup: enable Phone sign-in and the Blaze (paid) plan in Firebase, register the debug and release SHA-1/SHA-256
        fingerprints, enable Play Integrity, and add test phone numbers for emulators.
