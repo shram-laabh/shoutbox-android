@@ -17,7 +17,13 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 2. **OPEN: Incoming message push.** The spec covers `sendMessage` input but not what *other* clients receive. Proposed fields: `messageID`, `channelID`, `hexGroupID`, `senderId`, `senderUsername`, `data`, `replyOf`, `timestamp` (server time). Distance is no longer computed; confirm it's dropped.
 3. **OPEN: Message history.** Messages go to S3 only. When a user opens the app or joins a channel, do they get any backlog? If not, the client only shows messages received while connected (plus its local cache). Replies to a message the client never saw can't show their parent. Should the push include a parent snippet?
 4. **OPEN: Auth details.**
-   - "googleID": is this a Google **ID token** (JWT from Google Sign-In / Credential Manager), verified server-side? Which OAuth client ID?
+   - **DECIDED (2026-12-20): login is by mobile number + OTP**, not Google/email sign-in. The spec's `googleID` input
+     must change. Still open:
+     - Who sends and checks the OTP: **Firebase Phone Auth** (app gets a Firebase ID token, backend verifies it with the
+       Firebase Admin SDK; Firebase is already in the app for FCM), or the **backend** with its own SMS provider
+       (needs `requestOtp(phone)` / `verifyOtp(phone, code)` operations)?
+     - Phone number format (E.164, e.g. `+919876543210`), allowed countries, OTP length, expiry, resend and rate limits.
+     - What uniquely identifies a user: the phone number? What happens when a number changes owner?
    - What does the client send when it already has an `accessToken`? Is it the first WS message?
    - Does the token expire? `Refresh_token` is stored but there's no refresh API.
    - What happens when the token is invalid? Close code, or an error message?
@@ -52,5 +58,5 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 ## Lower priority
 
 16. **OPEN: Push notifications (FCM).** Which events trigger a push: every message in joined channels, only the default channel, only replies to me? What is the data payload shape?
-17. **OPEN: Usernames.** Chosen by the user at first login, or taken from the Google account? Can they be changed? Must they be unique?
+17. **OPEN: Usernames.** Chosen by the user at first login (there is no Google profile name now that login is phone + OTP)? Can they be changed? Must they be unique?
 18. **OPEN: `sendMessage` ACK.** It will carry the recipient count (P1). Will it also return the server-assigned `messageID` and timestamp? The client needs these to show its own message and allow replies to it.

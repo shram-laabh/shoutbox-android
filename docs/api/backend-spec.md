@@ -37,6 +37,9 @@
 ## 2. APIs & Internal Queries
 
 ### Authentication (`userAuth`)
+> **Changed 2026-12-20:** login is by **mobile number + OTP**, not `googleID`. Read `googleID` below as
+> "verified phone credential". Details still to agree: see open-questions.md #4.
+
 * **Input:** `(googleID / auth_token, lat, log)`
 * **Flow:**
   1. `verifyUser(googleID) -> bool`
@@ -184,7 +187,7 @@ class DefaultChannelBlock:
 ### Auth Flow
 1. Create a WebSocket connection between Frontend and Backend.
 2. Check: **"Do we have Auth Token?"**
-   * **Branch A (No Token):** Authenticate via `googleID`, verify user, assign & store `accessToken`, and return token to client.
+   * **Branch A (No Token):** Authenticate via verified phone number + OTP (was `googleID`), verify user, assign & store `accessToken`, and return token to client.
    * **Branch B (Has Token):** Validate `accessToken` against in-memory/persistent DB and bind `UserWSDirectory[userId] = ws`.
 
 ### Broadcast Architecture Evolution

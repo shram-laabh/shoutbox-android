@@ -27,7 +27,7 @@ Make the existing app a safe base before adding features. No backend dependency.
 ## M1.5: Toolchain upgrade (status: todo, recommended before M2/M3)
 - [ ] Upgrade AGP 8.1 / Kotlin 1.8.10 / Gradle 8.0 to current versions (Kotlin 2.x + Compose compiler plugin).
   Several libraries are pinned to old versions because of Kotlin 1.8 (kotlinx-serialization 1.5.1, Hilt 2.46.1),
-  and Credential Manager (Google Sign-In, M3) will likely need a newer toolchain.
+  and current Firebase / auth libraries (phone + OTP login, M3) will likely need a newer toolchain.
 
 ## M2: Backend API v2 client (status: blocked: open-questions 1–5)
 - [ ] Kotlin data classes for every request, response and push (from the agreed wire format)
@@ -36,11 +36,14 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [ ] Unit tests for JSON (de)serialization against sample payloads in `docs/api/samples/`
 
 ## M3: Auth (status: blocked: open-question 4)
-- [ ] Google Sign-In via Credential Manager → ID token
+Login is by **mobile number + OTP** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
+- [ ] Phone number entry screen (country code + number) → request OTP
+- [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; SMS auto-fill if available
+- [ ] Send the verified proof (e.g. Firebase ID token, or OTP session result) to the backend in `userAuth`
 - [ ] `userAuth` on first launch; store access token securely (EncryptedSharedPreferences / DataStore)
 - [ ] Token-auth on every reconnect; handle invalid or expired token → back to sign-in
 - [ ] Register FCM token with the backend
-- [ ] Replace old name screen with the sign-in + username flow
+- [ ] Replace old name screen with the phone + OTP + username flow
 
 ## M4: Zones & channels (status: blocked: open-questions 6–11)
 - [ ] Show current zone name in the top bar
