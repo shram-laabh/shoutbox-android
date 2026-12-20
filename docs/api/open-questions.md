@@ -18,12 +18,18 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 3. **OPEN: Message history.** Messages go to S3 only. When a user opens the app or joins a channel, do they get any backlog? If not, the client only shows messages received while connected (plus its local cache). Replies to a message the client never saw can't show their parent. Should the push include a parent snippet?
 4. **OPEN: Auth details.**
    - **DECIDED (2026-12-20): login is by mobile number + OTP**, not Google/email sign-in. The spec's `googleID` input
-     must change. Still open:
-     - Who sends and checks the OTP: **Firebase Phone Auth** (app gets a Firebase ID token, backend verifies it with the
-       Firebase Admin SDK; Firebase is already in the app for FCM), or the **backend** with its own SMS provider
-       (needs `requestOtp(phone)` / `verifyOtp(phone, code)` operations)?
-     - Phone number format (E.164, e.g. `+919876543210`), allowed countries, OTP length, expiry, resend and rate limits.
-     - What uniquely identifies a user: the phone number? What happens when a number changes owner?
+     must change.
+   - **DECIDED (2026-12-20): Firebase Phone Auth** sends and checks the OTP (not a backend SMS provider). The app signs
+     in with Firebase, gets a Firebase ID token, and sends it in `userAuth` in place of `googleID`. The backend verifies
+     it with the Firebase Admin SDK and reads the verified phone number from it. Chosen because it is far less to build,
+     comes with abuse protection and SMS auto-fill, and Firebase is already used for FCM.
+   - **Proposed:** the backend keys users by its own `userId` and stores the phone number (and Firebase UID) as
+     attributes, so moving to a different OTP provider later doesn't change user identity.
+   - Still open:
+     - Which countries to allow (set Firebase's SMS region policy to match, to limit cost and SMS-pumping fraud).
+     - What happens when a phone number changes owner (a new person signs in with an old user's number)?
+     - Owner setup: enable Phone sign-in and the Blaze (paid) plan in Firebase, register the debug and release SHA-1/SHA-256
+       fingerprints, enable Play Integrity, and add test phone numbers for emulators.
    - What does the client send when it already has an `accessToken`? Is it the first WS message?
    - Does the token expire? `Refresh_token` is stored but there's no refresh API.
    - What happens when the token is invalid? Close code, or an error message?

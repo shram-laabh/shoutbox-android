@@ -36,10 +36,12 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [ ] Unit tests for JSON (de)serialization against sample payloads in `docs/api/samples/`
 
 ## M3: Auth (status: blocked: open-question 4)
-Login is by **mobile number + OTP** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
-- [ ] Phone number entry screen (country code + number) → request OTP
-- [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; SMS auto-fill if available
-- [ ] Send the verified proof (e.g. Firebase ID token, or OTP session result) to the backend in `userAuth`
+Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
+- [ ] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints, enable Play Integrity,
+  set the SMS region policy, add test phone numbers
+- [ ] Add the Firebase Auth library; phone number entry screen (country code + number) → `verifyPhoneNumber`
+- [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; auto-fill / instant verification
+- [ ] Get the Firebase ID token and send it to the backend in `userAuth`
 - [ ] `userAuth` on first launch; store access token securely (EncryptedSharedPreferences / DataStore)
 - [ ] Token-auth on every reconnect; handle invalid or expired token → back to sign-in
 - [ ] Register FCM token with the backend
