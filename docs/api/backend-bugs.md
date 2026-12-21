@@ -105,3 +105,17 @@ does not allow, and the old one leaks. Related to "`WriteAndPump` never stopped"
 
 **Suggested fix:** create the queue and writer once per connection (on first `token`), and on
 re-registration only update the location.
+
+## BB-9: WebSocket connection is unencrypted (`ws://`)
+**Status:** Open · **Severity:** High (security, blocks login/M3) · **Found:** 2026-12-21
+
+**Where:** the production server is reached at `ws://103.160.145.251:8080/ws` (plain WebSocket, bare IP, no TLS).
+
+Everything sent over the connection can be read and changed by anyone on the network path (shared
+Wi-Fi, ISP). Today that is chat text, location and FCM tokens. Once phone + OTP login lands
+(open-questions #4), it will also carry the Firebase ID token and the backend access token: a copied
+access token lets someone act as that user.
+
+**Fix:** serve the WebSocket over TLS (`wss://`). That needs a domain name pointing at the server and a
+certificate (e.g. Let's Encrypt), either in the Go server or in a reverse proxy in front of it (Caddy or
+nginx). Then the app switches its release `WS_URL` to the `wss://` address. Must be done before login ships.

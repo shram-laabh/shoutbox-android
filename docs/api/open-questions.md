@@ -17,7 +17,20 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 2. **OPEN: Incoming message push.** The spec covers `sendMessage` input but not what *other* clients receive. Proposed fields: `messageID`, `channelID`, `hexGroupID`, `senderId`, `senderUsername`, `data`, `replyOf`, `timestamp` (server time). Distance is no longer computed; confirm it's dropped.
 3. **OPEN: Message history.** Messages go to S3 only. When a user opens the app or joins a channel, do they get any backlog? If not, the client only shows messages received while connected (plus its local cache). Replies to a message the client never saw can't show their parent. Should the push include a parent snippet?
 4. **OPEN: Auth details.**
-   - "googleID": is this a Google **ID token** (JWT from Google Sign-In / Credential Manager), verified server-side? Which OAuth client ID?
+   - **DECIDED (2026-12-20): login is by mobile number + OTP**, not Google/email sign-in. The spec's `googleID` input
+     must change.
+   - **DECIDED (2026-12-20): Firebase Phone Auth** sends and checks the OTP (not a backend SMS provider). The app signs
+     in with Firebase, gets a Firebase ID token, and sends it in `userAuth` in place of `googleID`. The backend verifies
+     it with the Firebase Admin SDK and reads the verified phone number from it. Chosen because it is far less to build,
+     comes with abuse protection and SMS auto-fill, and Firebase is already used for FCM.
+   - **Proposed:** the backend keys users by its own `userId` and stores the phone number (and Firebase UID) as
+     attributes, so moving to a different OTP provider later doesn't change user identity.
+   - **DECIDED (2026-12-20): India only.** Firebase SMS region policy allows only India (+91); the app's phone screen
+     is fixed to +91 (no country picker).
+   - Still open:
+     - What happens when a phone number changes owner (a new person signs in with an old user's number)?
+     - Owner setup: enable Phone sign-in and the Blaze (paid) plan in Firebase, register the debug and release SHA-1/SHA-256
+       fingerprints, enable Play Integrity, and add test phone numbers for emulators.
    - What does the client send when it already has an `accessToken`? Is it the first WS message?
    - Does the token expire? `Refresh_token` is stored but there's no refresh API.
    - What happens when the token is invalid? Close code, or an error message?
@@ -52,5 +65,5 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 ## Lower priority
 
 16. **OPEN: Push notifications (FCM).** Which events trigger a push: every message in joined channels, only the default channel, only replies to me? What is the data payload shape?
-17. **OPEN: Usernames.** Chosen by the user at first login, or taken from the Google account? Can they be changed? Must they be unique?
+17. **OPEN: Usernames.** Chosen by the user at first login (there is no Google profile name now that login is phone + OTP)? Can they be changed? Must they be unique?
 18. **OPEN: `sendMessage` ACK.** It will carry the recipient count (P1). Will it also return the server-assigned `messageID` and timestamp? The client needs these to show its own message and allow replies to it.

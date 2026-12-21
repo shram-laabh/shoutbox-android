@@ -27,7 +27,7 @@ Make the existing app a safe base before adding features. No backend dependency.
 ## M1.5: Toolchain upgrade (status: todo, recommended before M2/M3)
 - [ ] Upgrade AGP 8.1 / Kotlin 1.8.10 / Gradle 8.0 to current versions (Kotlin 2.x + Compose compiler plugin).
   Several libraries are pinned to old versions because of Kotlin 1.8 (kotlinx-serialization 1.5.1, Hilt 2.46.1),
-  and Credential Manager (Google Sign-In, M3) will likely need a newer toolchain.
+  and current Firebase / auth libraries (phone + OTP login, M3) will likely need a newer toolchain.
 
 ## M2: Backend API v2 client (status: blocked: open-questions 1–5)
 - [ ] Kotlin data classes for every request, response and push (from the agreed wire format)
@@ -36,11 +36,20 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [ ] Unit tests for JSON (de)serialization against sample payloads in `docs/api/samples/`
 
 ## M3: Auth (status: blocked: open-question 4)
-- [ ] Google Sign-In via Credential Manager → ID token
+Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
+- [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
+  enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers
+- [ ] **Required before login ships:** backend serves encrypted WebSockets (`wss://`, needs a domain + TLS certificate;
+  see backend-bugs BB-9), then switch the release `WS_URL` from `ws://103.160.145.251:8080/ws` to the `wss://` URL
+- [ ] Add the Firebase Auth library; phone number entry screen (India only: fixed +91, 10-digit number) → `verifyPhoneNumber`
+- [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; auto-fill / instant verification
+- [ ] Get the Firebase ID token and send it to the backend in `userAuth`
 - [ ] `userAuth` on first launch; store access token securely (EncryptedSharedPreferences / DataStore)
-- [ ] Token-auth on every reconnect; handle invalid or expired token → back to sign-in
+- [ ] Token-auth on every reconnect; handle invalid or expired token → silently get a fresh Firebase ID token and redo
+  `userAuth`; only if that fails → back to the phone screen
+- [ ] Log out: clear the access token, Firebase sign-out (backend revoke, if it adds one)
 - [ ] Register FCM token with the backend
-- [ ] Replace old name screen with the sign-in + username flow
+- [ ] Replace old name screen with the phone + OTP + username flow
 
 ## M4: Zones & channels (status: blocked: open-questions 6–11)
 - [ ] Show current zone name in the top bar
@@ -67,3 +76,12 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [ ] FCM payload → saved to Room under the right channel → notification opens that channel
 - [ ] Connection status indicator
 - [ ] Instrumented UI tests for the main flows
+
+## Release: republish on Google Play (status: todo)
+The old Play developer account was **closed for inactivity on 2026-06-21**; Shoutbox is not on Play.
+- [ ] **Owner action:** create a new Play developer account (new registration fee)
+- [ ] Check whether the app ID `com.shoutboxapp.shoutbox` can be reused; if not, change `applicationId`, register the new
+  ID as an Android app in Firebase, and replace `app/google-services.json`
+- [ ] Run the closed test Google requires for new personal accounts (check current tester count and duration)
+- [ ] Add the new account's **App signing key** SHA-1/SHA-256 (Play Console → App signing) to Firebase, or phone login
+  fails for Play installs
