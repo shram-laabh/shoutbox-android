@@ -39,7 +39,10 @@
 ### Authentication (`userAuth`)
 > **Changed 2026-12-20:** login is by **mobile number + OTP via Firebase Phone Auth**, not `googleID`. Read `googleID`
 > below as "Firebase ID token", which the backend verifies with the Firebase Admin SDK to get the phone number.
-> Details still to agree: see open-questions.md #4.
+>
+> **Changed 2026-12-21:** exact messages are in [wire-format.md](wire-format.md). Operations below no longer take
+> `accessToken`, `token`, `userId` or `user_id` as inputs: the server takes the user from the connection's verified
+> login (open-questions #5). No refresh token: the access token lasts 30 days, renewed on each login (#4).
 
 * **Input:** `(googleID / auth_token, lat, log)`
 * **Flow:**
