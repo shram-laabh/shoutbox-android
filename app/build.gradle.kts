@@ -51,7 +51,8 @@ android {
             buildConfigField("String", "WS_URL", "\"$debugWsUrl\"")
         }
         release {
-            buildConfigField("String", "WS_URL", "\"ws://103.160.145.251:8080/ws\"")
+            // Encrypted (TLS) via the Caddy proxy in front of the backend. Don't go back to ws:// (backend-bugs BB-9).
+            buildConfigField("String", "WS_URL", "\"wss://shoutboxapp.com/ws\"")
             ndk {
                 debugSymbolLevel = "FULL" // FULL generates symbols for all C/C++ code
             }
