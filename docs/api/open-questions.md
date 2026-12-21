@@ -7,35 +7,32 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 
 ## Blocking: needed before M2 (API client)
 
-1. **OPEN: Wire format.** The spec names operations but not their JSON. Need for every request, response and server push:
-   - an envelope (e.g. `{"type": "send_message", "requestId": "...", "payload": {...}}`)
-   - field names and types
-   - how a response is matched to its request (a `requestId`?)
-   - error shape (e.g. `{"type": "error", "code": "OUT_OF_ZONE", "message": "..."}`) and the list of error codes
-
-   Everything goes over the WebSocket (spec §5). Confirm there is no HTTP/REST endpoint at all.
+1. **DECIDED (2026-12-21): Wire format.** Envelope format: requests carry `type` + `requestId` + `payload`; the
+   server echoes `requestId` in exactly one reply (`<type>.ok` or `error` with a fixed `code`); pushes have no
+   `requestId`. WebSocket only, no HTTP endpoints. Full details: [wire-format.md](wire-format.md). Chosen over flat
+   messages so the app can tell exactly which request succeeded or failed.
 2. **OPEN: Incoming message push.** The spec covers `sendMessage` input but not what *other* clients receive. Proposed fields: `messageID`, `channelID`, `hexGroupID`, `senderId`, `senderUsername`, `data`, `replyOf`, `timestamp` (server time). Distance is no longer computed; confirm it's dropped.
 3. **OPEN: Message history.** Messages go to S3 only. When a user opens the app or joins a channel, do they get any backlog? If not, the client only shows messages received while connected (plus its local cache). Replies to a message the client never saw can't show their parent. Should the push include a parent snippet?
-4. **OPEN: Auth details.**
-   - **DECIDED (2026-12-20): login is by mobile number + OTP**, not Google/email sign-in. The spec's `googleID` input
-     must change.
-   - **DECIDED (2026-12-20): Firebase Phone Auth** sends and checks the OTP (not a backend SMS provider). The app signs
-     in with Firebase, gets a Firebase ID token, and sends it in `userAuth` in place of `googleID`. The backend verifies
-     it with the Firebase Admin SDK and reads the verified phone number from it. Chosen because it is far less to build,
-     comes with abuse protection and SMS auto-fill, and Firebase is already used for FCM.
-   - **Proposed:** the backend keys users by its own `userId` and stores the phone number (and Firebase UID) as
-     attributes, so moving to a different OTP provider later doesn't change user identity.
-   - **DECIDED (2026-12-20): India only.** Firebase SMS region policy allows only India (+91); the app's phone screen
-     is fixed to +91 (no country picker).
-   - Still open:
-     - What happens when a phone number changes owner (a new person signs in with an old user's number)?
-     - Owner setup: enable Phone sign-in and the Blaze (paid) plan in Firebase, register the debug and release SHA-1/SHA-256
-       fingerprints, enable Play Integrity, and add test phone numbers for emulators.
-   - What does the client send when it already has an `accessToken`? Is it the first WS message?
-   - Does the token expire? `Refresh_token` is stored but there's no refresh API.
-   - What happens when the token is invalid? Close code, or an error message?
-   - Spec says `userAuth` returns `ACK` but also that the access token is "sent back to frontend". Confirm the auth response carries `accessToken`, `userId`, `username`, `zoneId`/`hexGroupID`, zone `name`.
-5. **OPEN: Remove `userId` from `sendMessage` / `create channel` inputs.** The server should derive it from the access token; otherwise a client could post as someone else.
+4. **DECIDED: Auth details.** Full details: [wire-format.md](wire-format.md#login-operations).
+   - **(2026-12-20) Mobile number + OTP**, not Google/email sign-in, via **Firebase Phone Auth**: the app sends the
+     Firebase ID token in `userAuth`; the backend verifies it with the Firebase Admin SDK and reads the phone number.
+     Chosen because it is far less to build, comes with abuse protection and SMS auto-fill, and Firebase is already
+     used for FCM. **India only** (+91; Firebase SMS region policy set). Firebase console setup done.
+   - **(2026-12-21) Reconnect:** first message on every connection is `tokenAuth` with the access token, location and
+     FCM token.
+   - **(2026-12-21) Login reply** carries `accessToken`, `accessTokenExpiresAt`, `userId`, `username` (`null` for a new
+     user), `zoneId`, `zoneName`.
+   - **(2026-12-21) Token lifetime:** opaque access token, valid 30 days, renewed to now + 30 days on every successful
+     `tokenAuth`. No refresh token: the server looks the token up on every login and can revoke instantly, and Firebase
+     already provides the silent re-login path. The stored `Refresh_token` in the spec is not needed.
+   - **(2026-12-21) Invalid token:** error `TOKEN_INVALID`, connection stays open (not logged in) so the app can send
+     `userAuth` with a fresh Firebase token on the same connection.
+   - **(2026-12-21) Recycled numbers:** whoever proves the number gets the existing account. No special handling.
+   - **(2026-12-21)** Users are keyed by the backend's own `userId`; phone number and Firebase UID are attributes.
+   - Added: `logout` (revokes the token, closes the connection) and `updateFcmToken` operations.
+5. **DECIDED (2026-12-21): No `userId` or `accessToken` in requests.** The server keys its data by `userId` as designed,
+   but takes the `userId` from the connection's verified login (stored on the connection at `userAuth`/`tokenAuth`),
+   never from a message, so a client can't act as someone else.
 
 ## Needed before M3 (Channels)
 
