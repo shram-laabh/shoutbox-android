@@ -8,7 +8,7 @@ Status key: `todo` · `in progress` · `blocked (reason)` · `done`
 
 ---
 
-## M1: Foundation cleanup (status: done on branch `m1-foundation`, awaiting merge)
+## M1: Foundation cleanup (status: done, merged 2026-12-20 in PR #40; owner action below still open)
 Make the existing app a safe base before adding features. No backend dependency.
 
 - [x] Move keystore path and passwords out of `app/build.gradle.kts` into `local.properties`
@@ -29,13 +29,13 @@ Make the existing app a safe base before adding features. No backend dependency.
   Several libraries are pinned to old versions because of Kotlin 1.8 (kotlinx-serialization 1.5.1, Hilt 2.46.1),
   and current Firebase / auth libraries (phone + OTP login, M3) will likely need a newer toolchain.
 
-## M2: Backend API v2 client (status: ready to start for envelope + login (see `api/wire-format.md`); message push/history wait on open-questions 2–3)
+## M2: Backend API v2 client (status: ready to start; format in `api/wire-format.md`)
 - [ ] Kotlin data classes for every request, response and push (from the agreed wire format)
 - [ ] Socket layer: connect, send request, match response by request id, surface server pushes as a Flow
 - [ ] Error-code mapping to user-facing messages
 - [ ] Unit tests for JSON (de)serialization against the examples in `docs/api/wire-format.md`
 
-## M3: Auth (status: decided, see `api/wire-format.md`; needs M2 socket layer, backend BB-9, and open-question 17 for usernames)
+## M3: Auth (status: decided, see `api/wire-format.md`; needs the M2 socket layer and the backend's v2 login)
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
 - [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
   enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers
@@ -50,7 +50,8 @@ Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20;
 - [ ] `tokenAuth` on every reconnect; handle invalid or expired token → silently get a fresh Firebase ID token and redo
   `userAuth`; only if that fails → back to the phone screen
 - [ ] Log out: clear the access token, Firebase sign-out (backend revoke, if it adds one)
-- [ ] Register FCM token with the backend
+- [ ] Username screen after first login (`setUsername`): 4–20 letters/digits/`_`, "can't be changed later" warning,
+  handle `USERNAME_TAKEN` / `USERNAME_INVALID`
 - [ ] Replace old name screen with the phone + OTP + username flow
 
 ## M4: Zones & channels (status: blocked: open-questions 6–11)
@@ -64,9 +65,9 @@ Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20;
 - [ ] Handle channel expiry / deletion / creator promotion events
 - [ ] Location updates when the user changes zone
 
-## M5: Replies (status: blocked: open-questions 2, 3, 18)
+## M5: Replies (status: todo; needs M2 + M4)
 - [ ] Reply to a message (long-press → reply); send `replyOf`
-- [ ] Show the parent message quoted above a reply
+- [ ] Show the parent message quoted above a reply (parent not received → decide on a snippet, open-questions #3)
 
 ## M6: Blocking & moderation (status: blocked: open-questions 12–15)
 - [ ] Creator: block a user in a custom channel (30 min)
@@ -76,6 +77,12 @@ Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20;
 
 ## M7: Notifications & polish (status: todo)
 - [ ] FCM payload → saved to Room under the right channel → notification opens that channel
+- [ ] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM
+
+## M8: Message history (status: later priority; decided in open-questions #3)
+- [ ] Backend keeps the last 24 hours, up to 200 messages per channel; deletes older ones
+- [ ] Specify the history request in `api/wire-format.md`
+- [ ] App asks for messages newer than its newest one when it opens or joins a channel
 - [ ] Connection status indicator
 - [ ] Instrumented UI tests for the main flows
 

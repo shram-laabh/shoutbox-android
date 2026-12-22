@@ -11,8 +11,16 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
    server echoes `requestId` in exactly one reply (`<type>.ok` or `error` with a fixed `code`); pushes have no
    `requestId`. WebSocket only, no HTTP endpoints. Full details: [wire-format.md](wire-format.md). Chosen over flat
    messages so the app can tell exactly which request succeeded or failed.
-2. **OPEN: Incoming message push.** The spec covers `sendMessage` input but not what *other* clients receive. Proposed fields: `messageID`, `channelID`, `hexGroupID`, `senderId`, `senderUsername`, `data`, `replyOf`, `timestamp` (server time). Distance is no longer computed; confirm it's dropped.
-3. **OPEN: Message history.** Messages go to S3 only. When a user opens the app or joins a channel, do they get any backlog? If not, the client only shows messages received while connected (plus its local cache). Replies to a message the client never saw can't show their parent. Should the push include a parent snippet?
+2. **DECIDED (2026-12-22): Incoming message push.** `{"type":"message","payload":{messageId, channelId, senderId,
+   senderUsername, text, replyOf, timestamp}}` with server time. `distance` is dropped (zones replace the radius).
+   `messageId` also lets the app drop the duplicate when the same message arrives over WebSocket and FCM.
+   Details: [wire-format.md](wire-format.md#messages).
+3. **DECIDED (2026-12-22): Message history comes from the backend, later.** The server keeps the last **24 hours, up
+   to 200 messages per channel** and deletes older ones; the app asks for messages since its newest one when it opens
+   or joins a channel. **Later priority:** until then the app shows only messages received while connected or by FCM
+   push (as today). Rejected: having the oldest channel member's phone supply history (often offline, can be faked,
+   inconsistent between phones, and it would pass through the server anyway). Still open, decide with M5: should a
+   reply push carry a short parent snippet for parents the app never received?
 4. **DECIDED: Auth details.** Full details: [wire-format.md](wire-format.md#login-operations).
    - **(2026-12-20) Mobile number + OTP**, not Google/email sign-in, via **Firebase Phone Auth**: the app sends the
      Firebase ID token in `userAuth`; the backend verifies it with the Firebase Admin SDK and reads the phone number.
@@ -62,5 +70,10 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 ## Lower priority
 
 16. **OPEN: Push notifications (FCM).** Which events trigger a push: every message in joined channels, only the default channel, only replies to me? What is the data payload shape?
-17. **OPEN: Usernames.** Chosen by the user at first login (there is no Google profile name now that login is phone + OTP)? Can they be changed? Must they be unique?
-18. **OPEN: `sendMessage` ACK.** It will carry the recipient count (P1). Will it also return the server-assigned `messageID` and timestamp? The client needs these to show its own message and allow replies to it.
+17. **DECIDED (2026-12-22): Usernames are unique and permanent.** Chosen once, after the first login
+    (`username` is `null` in the login reply until then); cannot be changed. Uniqueness ignores case ("Chaiwala" and
+    "chaiwala" clash). 4–20 characters: letters, digits, `_`. The app warns "This can't be changed later" before
+    saving. Taken → `USERNAME_TAKEN`. A recycled phone number keeps its account, so also its username.
+    Details: [wire-format.md](wire-format.md#setusername).
+18. **DECIDED (2026-12-22): `sendMessage` reply** carries the server-assigned `messageId` and `timestamp`, so the
+    sender's own message can be shown in order and replied to; the recipient count (spec P1) is an optional extra field.
