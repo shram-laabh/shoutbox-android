@@ -29,7 +29,8 @@ Make the existing app a safe base before adding features. No backend dependency.
   Several libraries are pinned to old versions because of Kotlin 1.8 (kotlinx-serialization 1.5.1, Hilt 2.46.1),
   and current Firebase / auth libraries (phone + OTP login, M3) will likely need a newer toolchain.
 
-## M2: Backend API v2 client (status: ready to start; format in `api/wire-format.md`)
+## M2: Backend API v2 client (status: ready to start; format in `api/wire-format.md`; backend endpoint `/v2/ws` built in
+shoutbox-backend `wire-format-v2.main`)
 - [ ] Kotlin data classes for every request, response and push (from the agreed wire format)
 - [ ] Socket layer: connect, send request, match response by request id, surface server pushes as a Flow
 - [ ] Error-code mapping to user-facing messages
