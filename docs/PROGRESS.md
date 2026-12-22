@@ -21,8 +21,8 @@ Backend: shoutbox-backend #65.
 - BB-3 marked fixed (backend #64, which only reached production with #65's deploy because its own deploy failed).
 
 **Next**
-- Backend: BB-6 (rotate the committed Firebase service-account key); then implement wire-format v2 (envelope + login
-  + usernames + messages).
+- ~~Backend: BB-6~~ done 2026-12-22 (backend #66, key rotated, old key deleted). Next backend: implement wire-format
+  v2 (envelope + login + usernames + messages).
 - App: M1.5 toolchain upgrade (needed by the Firebase Auth library), then M2 and M3.
 - Owner: change the keystore passwords (M1); answer open-questions 6–16 when channels/blocking come up.
 
