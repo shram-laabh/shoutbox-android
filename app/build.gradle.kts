@@ -2,12 +2,11 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("com.google.gms.google-services")
-    id("com.google.devtools.ksp")
-    id("org.jetbrains.kotlin.kapt")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+    id("com.google.gms.google-services")
 }
 
 // Machine-specific values (signing keys, local server URL) live in the untracked local.properties.
@@ -73,12 +72,6 @@ android {
         compose = true
         buildConfig = true
     }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.4.3"
-    }
-    kotlinOptions {
-        jvmTarget = "17" // Choose a valid target (e.g., "11", "17", "21")
-    }
 
     packaging {
         resources {
@@ -90,7 +83,7 @@ android {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.01.01")
     // Room DB
-    val room_version = "2.5.0"
+    val room_version = "2.8.5"
     implementation( "androidx.room:room-runtime:$room_version")
     ksp("androidx.room:room-compiler:$room_version") // For Kotlin
     implementation ("androidx.room:room-ktx:$room_version")
@@ -100,12 +93,11 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation ("com.google.android.gms:play-services-location:21.3.0")
-    // 1.5.x is the last line built for Kotlin 1.8
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.5.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
-    // Hilt (dependency injection)
-    implementation("com.google.dagger:hilt-android:2.46.1")
-    kapt("com.google.dagger:hilt-compiler:2.46.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
+    // Hilt (dependency injection); code generation runs through KSP like Room's
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-compiler:2.61")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation ("org.java-websocket:Java-WebSocket:1.5.2")
     implementation("androidx.navigation:navigation-compose:2.8.6")
@@ -120,7 +112,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-runtime-ktx:2.8.6")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation(composeBom)
@@ -130,6 +122,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
-kapt {
-    correctErrorTypes = true
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
