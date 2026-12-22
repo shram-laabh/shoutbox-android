@@ -50,7 +50,8 @@ as, "Slice aliasing from `connection_repo.Get`" in the backend's `CONCURRENCY.md
 **Fix (PR #62):** rebuild the list on each registration instead of appending.
 
 ## BB-3: Users who arrive later don't receive shouts from people already connected
-**Status:** Open · **Tracked in backend:** `CONCURRENCY.md` → "Stale nearby peer list (`connection_repo`)"
+**Status:** Fixed in backend PR #64 (recipients now worked out for each chat; deployed 2026-12-21 together with #65,
+because #64's own deploy on 2026-12-10 failed) · **Tracked in backend:** `CONCURRENCY.md` → "Stale nearby peer list (`connection_repo`)"
 
 From the app's point of view: the sender's list is computed only when *they* register, so a
 newcomer nearby won't get their shouts until the sender reconnects.

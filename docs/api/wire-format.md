@@ -1,8 +1,8 @@
 # Wire format (protocol v2)
 
 How the app and the backend talk over the WebSocket. Decided 2026-12-21 (open-questions #1, #4, #5).
-Covers the envelope, errors and login. Feature operations (channels, messages, replies, blocking) get added here as
-their open questions are answered; they all use the same envelope.
+Covers the envelope, errors, login, usernames and messages (open-questions #2, #17, #18 decided 2026-12-22). Channel,
+history and blocking operations get added here as their open questions are answered; they all use the same envelope.
 
 ## Transport
 - **WebSocket only.** No HTTP/REST endpoints.
@@ -68,7 +68,7 @@ that number or creates one (own `userId`), issues an access token, stores it (me
   "zoneName": "Connaught Place"
 }}
 ```
-- `username` is `null` for a new user, who must then choose one (operation TBD, open-questions #17).
+- `username` is `null` for a new user, who must then choose one with [`setUsername`](#setusername).
 - Errors: `FIREBASE_TOKEN_INVALID` (bad, expired or wrong-project Firebase token), `BAD_REQUEST`.
 
 ### `tokenAuth`: every later connection
@@ -118,6 +118,66 @@ deletes its stored token and signs out of Firebase.
 - `userAuth` / `tokenAuth` on a connection that is already logged in → `ALREADY_AUTHENTICATED` (avoids re-binding
   problems like backend-bugs BB-8).
 
+## Usernames
+
+### `setUsername`
+Sent once, after the first login, when the login reply had `"username": null`.
+```json
+{"type": "setUsername", "requestId": "r3", "payload": {"username": "chaiwala42"}}
+```
+```json
+{"type": "setUsername.ok", "requestId": "r3", "payload": {"username": "chaiwala42"}}
+```
+- Rules: 4–20 characters, letters `A–Z a–z`, digits and `_`. Stored as typed; **uniqueness ignores case**.
+- **Permanent:** there is no rename operation. A second `setUsername` gets `USERNAME_ALREADY_SET`.
+- Errors: `USERNAME_TAKEN`, `USERNAME_INVALID`, `USERNAME_ALREADY_SET`.
+- **Suggested:** until a username is set, other requests (e.g. `sendMessage`) get `USERNAME_REQUIRED`.
+
+## Messages
+
+### `sendMessage`
+```json
+{"type": "sendMessage", "requestId": "r12", "payload": {
+  "channelId": "c12",
+  "text": "hi",
+  "replyOf": null
+}}
+```
+- `replyOf`: `messageId` of the message being replied to, or `null`.
+```json
+{"type": "sendMessage.ok", "requestId": "r12", "payload": {
+  "messageId": "m981",
+  "timestamp": 1769000000000,
+  "recipients": 3
+}}
+```
+- `messageId` and `timestamp` are assigned by the server; the app shows its own message with them so it sorts
+  correctly and can be replied to. `recipients` (spec P1) is optional.
+- Errors: `NOT_IN_CHANNEL`; mute/block errors are defined with open-questions #14.
+
+### `message` (push)
+Sent to every member of the channel. **Proposed:** also to the sender, so all devices see the same copy; the app
+matches it to its own message by `messageId` and doesn't show it twice.
+```json
+{"type": "message", "payload": {
+  "messageId": "m981",
+  "channelId": "c12",
+  "senderId": "1234",
+  "senderUsername": "chaiwala42",
+  "text": "hi",
+  "replyOf": null,
+  "timestamp": 1769000000000
+}}
+```
+- `timestamp` is server time; the app sorts by it, never by the phone's clock.
+- No `distance` (zones replace the old distance radius).
+- The FCM data payload for the same message should carry the same fields, so the app can drop duplicates by `messageId`.
+
+### History (later priority)
+Planned, not built yet (open-questions #3): the server keeps the last 24 hours, up to 200 messages per channel, and the
+app asks for messages newer than its newest one when it opens or joins a channel. The operation will be specified here
+when it is scheduled.
+
 ## Error codes
 | Code | When |
 |---|---|
@@ -126,6 +186,11 @@ deletes its stored token and signs out of Firebase.
 | `ALREADY_AUTHENTICATED` | `userAuth` / `tokenAuth` on a connection that is already logged in |
 | `FIREBASE_TOKEN_INVALID` | `userAuth` with a Firebase ID token that fails verification |
 | `TOKEN_INVALID` | `tokenAuth` with an unknown, expired or revoked access token |
+| `USERNAME_REQUIRED` | (Suggested) a request that needs a username before one is set |
+| `USERNAME_TAKEN` | `setUsername` with a name someone else has (ignoring case) |
+| `USERNAME_INVALID` | `setUsername` with a name that breaks the rules |
+| `USERNAME_ALREADY_SET` | `setUsername` when the user already has one |
+| `NOT_IN_CHANNEL` | `sendMessage` to a channel the user isn't a member of |
 | `INTERNAL` | Server-side failure; the app may retry |
 
 Feature codes are added with their features (examples: `OUT_OF_ZONE`, `NOT_CREATOR`, `CHANNEL_LIMIT`, `MUTED`).
