@@ -107,8 +107,9 @@ does not allow, and the old one leaks. Related to "`WriteAndPump` never stopped"
 re-registration only update the location.
 
 ## BB-9: WebSocket connection is unencrypted (`ws://`)
-**Status:** Fix ready in backend branch `wss-caddy.main` (Caddy TLS proxy for `shoutboxapp.com`; awaiting PR/merge/deploy).
-App side: release `WS_URL` → `wss://shoutboxapp.com/ws`. · **Severity:** High (security, blocks login/M3) · **Found:** 2026-12-21
+**Status:** Fixed in backend PR #65 (Caddy TLS proxy for `shoutboxapp.com`, deployed 2026-12-21; Let's Encrypt
+certificate, auto-renewed). App side: release `WS_URL` → `wss://shoutboxapp.com/ws` (app PR #49). Follow-up: close the
+public port 8080 once no installed app uses `ws://<ip>:8080/ws` any more. · **Severity:** High (security, blocks login/M3) · **Found:** 2026-12-21
 
 **Where:** the production server is reached at `ws://103.160.145.251:8080/ws` (plain WebSocket, bare IP, no TLS).
 

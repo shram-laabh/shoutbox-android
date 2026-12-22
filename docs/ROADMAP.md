@@ -39,9 +39,9 @@ Make the existing app a safe base before adding features. No backend dependency.
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
 - [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
   enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers
-- [ ] **Required before login ships:** backend serves encrypted WebSockets (BB-9: Caddy on `shoutboxapp.com`, backend
-  branch `wss-caddy.main`) and the release `WS_URL` is `wss://shoutboxapp.com/ws` (done on app branch `release-wss-url`).
-  Tick once both are merged and the backend is deployed.
+- [x] **Required before login ships:** backend serves encrypted WebSockets (BB-9: Caddy on `shoutboxapp.com`, backend
+  PR #65, deployed 2026-12-21) and the release `WS_URL` is `wss://shoutboxapp.com/ws` (app PR #49). Verified: release
+  build on the emulator connects to production over `wss://`.
 - [ ] Add the Firebase Auth library; phone number entry screen (India only: fixed +91, 10-digit number) → `verifyPhoneNumber`
 - [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; auto-fill / instant verification
 - [ ] Get the Firebase ID token and send it to the backend in `userAuth`
