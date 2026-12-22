@@ -24,10 +24,14 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [x] Remove `runBlocking` from `MainActivity`
 - [x] Reconnect with backoff (1s → 30s) instead of immediately
 
-## M1.5: Toolchain upgrade (status: todo, recommended before M2/M3)
-- [ ] Upgrade AGP 8.1 / Kotlin 1.8.10 / Gradle 8.0 to current versions (Kotlin 2.x + Compose compiler plugin).
+## M1.5: Toolchain upgrade (status: done 2026-12-22)
+- [x] Upgrade AGP 8.1 / Kotlin 1.8.10 / Gradle 8.0 to current versions (Kotlin 2.x + Compose compiler plugin).
   Several libraries are pinned to old versions because of Kotlin 1.8 (kotlinx-serialization 1.5.1, Hilt 2.46.1),
   and current Firebase / auth libraries (phone + OTP login, M3) will likely need a newer toolchain.
+  Done: AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 (Hilt doesn't read Kotlin 2.5 yet), KSP 2.3.16, Hilt 2.61 on KSP (kapt
+  removed), Room 2.8.5, kotlinx-serialization 1.13.0, coroutines 1.11.0. Compose BOM, AndroidX, Firebase BOM and
+  targetSdk unchanged (separate update).
+- [ ] **Owner action:** update Android Studio to the current version (2022.3 can't sync AGP 9).
 
 ## M2: Backend API v2 client (status: ready to start; format in `api/wire-format.md`)
 - [ ] Kotlin data classes for every request, response and push (from the agreed wire format)

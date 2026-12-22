@@ -56,7 +56,7 @@ class ShoutboxSocket @Inject constructor() {
     }
 
     /** Retries right away instead of waiting out the backoff (e.g. the network just came back). */
-    fun reconnectNow() = synchronized(lock) {
+    fun reconnectNow(): Unit = synchronized(lock) {
         if (!shouldBeConnected) return
         reconnectJob?.cancel()
         retryDelayMs = INITIAL_RETRY_MS
@@ -92,7 +92,7 @@ class ShoutboxSocket @Inject constructor() {
         client = createClient().also { it.connect() }
     }
 
-    private fun scheduleReconnect() = synchronized(lock) {
+    private fun scheduleReconnect(): Unit = synchronized(lock) {
         if (!shouldBeConnected || reconnectJob?.isActive == true) return
         val wait = retryDelayMs
         retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)

@@ -47,8 +47,11 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time). `AppMainUiTest` (instrumented) is old and needs a backend.
 
-Toolchain is old (AGP 8.1.2, Kotlin 1.8.10, Gradle 8.0, Compose compiler 1.4.3). Build with Android Studio's
-JBR: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` (system JDK 21 is too new for Gradle 8.0).
+Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
+Room and Hilt (no kapt). AGP 9 compiles Kotlin itself ("built-in Kotlin"): the app module does not apply
+`org.jetbrains.kotlin.android`; the root `build.gradle.kts` only pins its version. Kotlin stays on 2.4.x until Hilt
+supports 2.5 metadata. Needs JDK 17+ (Android Studio's JBR works:
+`JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`) and a current Android Studio to sync.
 Update this section whenever the architecture changes.
 
 ## Conventions
