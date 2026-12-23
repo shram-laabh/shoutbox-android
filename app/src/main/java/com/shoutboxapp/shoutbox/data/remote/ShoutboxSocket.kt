@@ -1,7 +1,6 @@
 package com.shoutboxapp.shoutbox.data.remote
 
 import android.util.Log
-import com.shoutboxapp.shoutbox.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,8 +16,6 @@ import kotlinx.coroutines.launch
 import org.java_websocket.client.WebSocketClient
 import org.java_websocket.handshake.ServerHandshake
 import java.net.URI
-import javax.inject.Inject
-import javax.inject.Singleton
 
 private const val TAG = "ShoutboxSocket"
 private const val INITIAL_RETRY_MS = 1_000L
@@ -30,18 +27,19 @@ private const val MAX_RETRY_MS = 30_000L
  *
  * After [connect], it stays connected. If the connection drops, it retries after 1s, 2s, 4s
  * and so on, up to 30s between attempts, until [disconnect] is called.
+ *
+ * One instance per server address ([url]); [com.shoutboxapp.shoutbox.di.SocketModule] creates them.
  */
-@Singleton
-class ShoutboxSocket @Inject constructor() {
+class ShoutboxSocket(url: String) : FrameTransport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val uri = URI(BuildConfig.WS_URL)
+    private val uri = URI(url)
 
     private val _isConnected = MutableStateFlow(false)
-    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+    override val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
     private val _incoming = MutableSharedFlow<String>(extraBufferCapacity = 64)
     /** Every text message received from the server. */
-    val incoming: SharedFlow<String> = _incoming.asSharedFlow()
+    override val incoming: SharedFlow<String> = _incoming.asSharedFlow()
 
     private val lock = Any()
     private var client: WebSocketClient? = null
@@ -50,7 +48,7 @@ class ShoutboxSocket @Inject constructor() {
     private var shouldBeConnected = false
 
     /** Connects unless already connected or connecting. */
-    fun connect() = synchronized(lock) {
+    override fun connect(): Unit = synchronized(lock) {
         shouldBeConnected = true
         openIfNeeded()
     }
@@ -63,7 +61,7 @@ class ShoutboxSocket @Inject constructor() {
         openIfNeeded()
     }
 
-    fun disconnect() = synchronized(lock) {
+    override fun disconnect(): Unit = synchronized(lock) {
         shouldBeConnected = false
         reconnectJob?.cancel()
         client?.close()
@@ -71,7 +69,7 @@ class ShoutboxSocket @Inject constructor() {
     }
 
     /** Sends [text]. Returns false if there is no open connection. */
-    fun send(text: String): Boolean {
+    override fun send(text: String): Boolean {
         val current = client
         if (current == null || !current.isOpen) return false
         return try {

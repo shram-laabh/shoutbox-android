@@ -13,7 +13,7 @@ import javax.inject.Singleton
 
 /**
  * Tells Hilt how to create things it can't construct by itself.
- * Classes with an `@Inject constructor` (repositories, the socket, ...) need no entry here.
+ * Classes with an `@Inject constructor` (repositories, ...) need no entry here.
  */
 @Module
 @InstallIn(SingletonComponent::class)
