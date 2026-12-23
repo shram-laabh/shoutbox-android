@@ -127,3 +127,27 @@ access token lets someone act as that user.
 **Fix:** serve the WebSocket over TLS (`wss://`). That needs a domain name pointing at the server and a
 certificate (e.g. Let's Encrypt), either in the Go server or in a reverse proxy in front of it (Caddy or
 nginx). Then the app switches its release `WS_URL` to the `wss://` address. Must be done before login ships.
+
+## BB-10: v1 database settings are ignored in Docker (missing `?` in the path)
+**Status:** Open · **Severity:** Low (v1 only) · **Found:** 2026-12-23
+
+**Where:** `notificationdb/sqliteapi.go`, Docker path:
+`/app/data/mydatabase.db_journal_mode=WAL&_synchronous=NORMAL`. The `?` before the settings is missing (the
+local path `./mydatabase.db?_journal_mode=...` has it). So in production SQLite opens a file **named**
+`mydatabase.db_journal_mode=WAL&_synchronous=NORMAL`, and WAL mode and `synchronous=NORMAL` are never applied.
+v1 works, just with SQLite's defaults (slower writes, readers can be blocked by a writer).
+
+**Fix:** add the `?`. Careful: that changes the file name, so v1 would start with an empty database (users and FCM
+tokens gone). Rename the existing file on the server to `mydatabase.db` in the same deploy, or leave v1 as it is
+until it is retired in favour of v2 (v2's path in `wsv2/store.go` is correct).
+
+## BB-11: v2 could keep a closed connection in the hub after login
+**Status:** Fixed in backend PR #68 (not merged yet) · **Severity:** Medium (rare race) · **Found:** 2026-12-23
+
+**Where:** `wsv2/handlers.go` `loggedIn` sets the session, then calls `hub.add`. If the connection closed in
+between (failed write, full send queue), `close()` found nothing in the hub to remove, and `add` then stored the
+dead connection. The user looked online, so messages to them were dropped and no FCM push was sent, until their
+next login.
+
+**Fix:** `hub.add` removes the connection again if it is already closed. Test:
+`TestAddAfterCloseLeavesNoDeadConnection`.
