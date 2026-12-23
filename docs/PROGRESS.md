@@ -5,6 +5,39 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (later): M7 notifications, app side
+Branch `m7-notifications`. Merged today: #60 (M3c), #61 (open question #20, `clientMessageId` proposal).
+
+**Done**
+- Read the backend's v2 push code: for every message it sends offline users (no open connection) a **data** push
+  (always reaches `onMessageReceived`) and a separate **notification** push (shown by Android itself in the
+  background).
+- **Connection only while the app is on screen** (`ShoutboxApp` + `ProcessLifecycleOwner` → `SessionManager.start/stop`;
+  `SessionViewModel` no longer starts/stops it). Before, the connection stayed open in the background, so the server
+  thought we were online and sent no push: no notifications at all.
+- Manifest: Firebase default notification channel (`default_channel`, now named "Messages", created at app start by
+  `notifications/MessageNotifications`) and a monochrome icon (`ic_notification`, Material "campaign").
+- `PushNotificationService`: data push → `ChatRepository.saveFromFcm` (now ignored while logged out); the app's own
+  notification code removed (a notification push only reaches it while the app is open, when the chat already shows
+  the message).
+- Logged **BB-13** (backend keeps pushing to a phone after logout). BB-12 marked merged (backend #70).
+- 1 new unit test; 68 in total, all passing. Release build on the emulator: Home → connection closed after ~1 s,
+  reopen → reconnected; channel "Messages" registered.
+- **Two-account test** (second Firebase test number +91 9999999991, username `test_9991`, on a second emulator
+  `Pixel_7_Pro_API_35`): with `test_9999` in the background, `test_9991` sent a message → notification
+  "test_9991 / Notification test from test_9991" with the megaphone icon; tapping it opened the chat with the
+  message already saved (from the data push) and the notification gone. A wrong code showed "That code is wrong".
+
+**Next**
+- Backend: fix BB-13.
+- M4 once open-questions 6–11 are answered.
+
+**Notes**
+- Messages sent while the app was in the background reach the chat only through the FCM data push; if FCM doesn't
+  deliver one, it's missing until history (M8).
+
+---
+
 ## 2026-12-24: M3c, chat on v2, v1 removed (M3 done)
 Branch `m3c-chat-v2`. M3b merged as #59.
 

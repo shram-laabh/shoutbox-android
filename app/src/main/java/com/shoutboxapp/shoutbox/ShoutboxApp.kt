@@ -1,7 +1,12 @@
 package com.shoutboxapp.shoutbox
 
 import android.app.Application
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.shoutboxapp.shoutbox.data.ChatRepository
+import com.shoutboxapp.shoutbox.data.auth.SessionManager
+import com.shoutboxapp.shoutbox.notifications.MessageNotifications
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -11,4 +16,20 @@ class ShoutboxApp : Application() {
     // Asking for it here creates it when the app starts, so it is already saving incoming messages
     // before any screen needs them.
     @Inject lateinit var chatRepository: ChatRepository
+
+    @Inject lateinit var session: SessionManager
+
+    override fun onCreate() {
+        super.onCreate() // Hilt fills the @Inject fields here
+        MessageNotifications.createChannel(this)
+
+        // Connected only while the app is on screen. In the background the server sees us offline and
+        // sends FCM pushes instead, so the user gets notifications (an open connection would get the
+        // messages silently). ProcessLifecycleOwner waits a moment before "stopped", so turning the
+        // phone doesn't reconnect.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = session.start()
+            override fun onStop(owner: LifecycleOwner) = session.stop()
+        })
+    }
 }

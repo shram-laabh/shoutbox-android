@@ -52,7 +52,7 @@ class ChatRepositoryTest {
 
     private val transport = FakeTransport(connected = false, opensOnConnect = true)
     private val dao = FakeDao()
-    private val store = FakeStore(StoredSession(accessToken = "access-1", userId = "1234", username = "asha"))
+    private var store = FakeStore(StoredSession(accessToken = "access-1", userId = "1234", username = "asha"))
 
     private lateinit var session: SessionManager
 
@@ -62,7 +62,7 @@ class ChatRepositoryTest {
         session = SessionManager(
             client, store, FakeFirebase(), MutableStateFlow(LatLng(1.0, 2.0)), MutableStateFlow("fcm"), scope, log = {},
         )
-        val repository = ChatRepository(client, session, dao, scope)
+        val repository = ChatRepository(client, session, dao, scope, log = {})
         if (loggedIn) {
             session.start()
             runCurrent()
@@ -149,6 +149,19 @@ class ChatRepositoryTest {
             ),
         )
         assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test
+    fun `an FCM message while logged out is ignored`() = runTest {
+        store = FakeStore(saved = null)
+        val repository = newRepository(loggedIn = false)
+        repository.saveFromFcm(
+            mapOf(
+                "type" to "message", "messageId" to "m1", "channelId" to "nearby", "senderId" to "77",
+                "senderUsername" to "ravi", "text" to "hi", "timestamp" to "100",
+            ),
+        )
+        assertTrue(dao.rows.value.isEmpty())
     }
 
     @Test

@@ -153,7 +153,7 @@ next login.
 `TestAddAfterCloseLeavesNoDeadConnection`.
 
 ## BB-12: v1 server crashes when a chat and a token reply are written at once
-**Status:** Fixed in backend branch `fix-v1-concurrent-write.main` (not merged yet) · **Severity:** High (server stops;
+**Status:** Fixed in backend PR #70 (merged 2026-12-23) · **Severity:** High (server stops;
 also failed 2 of the last 6 deploys) · **Found:** 2026-12-23
 
 **Symptom:** CI's v1 tests fail with "connection refused" from `TestLateArrivalReceivesEarlierUsersChat` on, because
@@ -169,3 +169,28 @@ exits. Reproduced locally with a stress client (users registering while others s
 repeated `token` (also fixes BB-8). Found and fixed while there: `HandleMessages` blocked forever on a full queue (one
 stuck receiver stopped delivery for everyone), and on `msg_store` when there was no backup file (`CI=true`: delivery
 stopped after 256 chats). After the fix: no crash under stress, 0 data races (was 5 per v1 test run).
+
+## BB-13: v2 keeps sending pushes to a phone after logout
+**Status:** Fix in backend PR #71 (open), reproduced by a failing test first ·
+**Severity:** Medium (privacy: a logged-out phone keeps showing other
+people's messages) · **Found:** 2026-12-24
+
+**Where:** `wsv2/handlers.go` `logout` only calls `store.RevokeAccessToken`. The user's `FCMToken` stays in the
+database and in `userDirectory`, so `channelUsers` keeps counting the logged-out user as "offline with a token" and
+`deliver` keeps pushing to that phone.
+
+**Effect:** after Log out, the phone still gets FCM pushes for nearby messages. The app ignores the data push when
+nobody is logged in, but the **notification** push is shown by Android itself (app in the background), with the
+sender's name and the text. The app can't prevent that. Same after a ban/revoke, and when the phone's next user logs in
+with a different account, two accounts share the token (each message is pushed twice).
+
+**Fix (suggested):** on `logout`, clear that user's FCM token (database and `userDirectory`) along with the access
+token. `userAuth`/`tokenAuth`/`updateFcmToken` set it again on the next login. Test: after `logout`, a nearby
+`sendMessage` pushes nothing to that user.
+
+**Fix (backend PR #71, branch `fix-logout-push.main`):** `logout` clears the user's FCM token in the database and the
+`UserDirectory`. Whenever an account sets a token (`userAuth`, `tokenAuth`, `updateFcmToken`), every *other* account
+loses that token, so a phone gets pushes only for the account logged in on it now (shared with the dead-token cleanup).
+Test `TestNoPushesAfterLogoutOrAccountSwitch` (logout; two accounts on one phone, via login and via `updateFcmToken`)
+failed before the fix and passes after; `go test -race -count=5 ./wsv2/` passes. The app needs no change: it sends its
+token again at every login.
