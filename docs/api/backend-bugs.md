@@ -69,7 +69,12 @@ App side: since branch `fix-fcm-token-retry`, the app refuses to send shouts unt
 registered (`SendResult.NOT_REGISTERED`), so it no longer triggers this. Other clients still can.
 
 ## BB-6: Firebase service-account key is committed to the backend repo
-**Status:** Open · **Severity:** High (security) · **Found:** 2026-12-05
+**Status:** Fixed in backend PR #66 (deployed 2026-12-22). The key now comes from the GitHub secret
+`FIREBASE_SERVICE_ACCOUNT_JSON`, is written to the server with owner-only permissions and mounted read-only; it is out of
+the repo (`.gitignore`) and the image (`.dockerignore`). The key was **rotated** and the leaked key (`4d60afa1e5…`)
+**deleted** in Google Cloud on 2026-12-22, so the copy in git history and old images no longer works.
+Same PR: Firebase is loaded once at startup and a missing key no longer exits the server; and a failed push now deletes
+the user only when FCM reports the token unregistered (before, any failure deleted every offline recipient). · **Severity:** High (security) · **Found:** 2026-12-05
 
 The Firebase Admin SDK service-account JSON in the backend repo root was committed in `86e03c2`
 and is not in `.gitignore`. Anyone with read access to the repo (or its history) can send pushes
