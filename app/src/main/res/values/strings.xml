@@ -48,6 +48,9 @@
     <string name="username_confirm_yes">Use it</string>
     <string name="username_confirm_no">Go back</string>
 
+    <!-- Notifications (notifications/MessageNotifications.kt) -->
+    <string name="notification_channel_messages">Messages</string>
+
     <!-- Chat -->
     <string name="chat_title">Nearby</string>
     <string name="chat_connecting">Connecting…</string>

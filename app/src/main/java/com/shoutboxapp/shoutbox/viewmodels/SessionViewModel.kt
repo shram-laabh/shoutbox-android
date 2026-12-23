@@ -13,8 +13,8 @@ import javax.inject.Inject
 
 /**
  * Who is logged in, for the whole app: MainActivity picks the screen from [state] (phone login,
- * username, chat). While this ViewModel lives (as long as the activity, across rotations), the
- * v2 connection is kept open for the signed-in user.
+ * username, chat). The connection itself is opened and closed by ShoutboxApp (only while the app
+ * is on screen).
  */
 @HiltViewModel
 class SessionViewModel @Inject constructor(
@@ -26,7 +26,6 @@ class SessionViewModel @Inject constructor(
     val state: StateFlow<SessionState> = session.state
 
     init {
-        session.start()
         fcmTokens.ensure()
         refreshLocation()
     }
@@ -50,9 +49,5 @@ class SessionViewModel @Inject constructor(
 
     private fun refreshLocation() {
         viewModelScope.launch { locations.refresh() }
-    }
-
-    override fun onCleared() {
-        session.stop()
     }
 }

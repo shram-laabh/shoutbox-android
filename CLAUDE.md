@@ -26,12 +26,15 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
 ## Current architecture (after M3, 2026-12-24: the app runs entirely on protocol v2)
-- `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start.
+- `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
+  creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
+  with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
+  server sends FCM pushes instead).
   `di/DatabaseModule` provides `AppDatabase` + `MessageDao`; `di/SocketModule` provides the one `ShoutboxSocket`
   (`BuildConfig.WS_V2_URL`), `V2Client` and `ChatRepository`; `di/AuthModule` provides `SessionManager` and binds the
   auth interfaces; everything else uses `@Inject constructor`.
-- `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (starts/stops
-  the session, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
+- `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (session
+  state, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
   (`Routes`: `launch`, `login`, `username`, `chat`). `FollowSession` navigates whenever the session state changes
   (signed out → login, no username → username, else chat) and clears the back stack. Each screen gets its own
   ViewModel with `hiltViewModel()` (`LoginViewModel`, `UsernameViewModel`, `ChatViewModel`).
@@ -55,8 +58,9 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   - `local/AppDatabase`: one Room DB, file `notification_database`, v4: `messages` (`MessageEntity`, primary key
     `messageId`). Migration 3→4 dropped the v1 tables.
 - `location/LocationProvider`: reads location (never requests permission).
-- `PushNotificationService` (`@AndroidEntryPoint`): FCM data → `ChatRepository.saveFromFcm`; notification payload →
-  system notification; new FCM token → `FcmTokenRepository`.
+- `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
+  out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
+  the manifest); the app doesn't build notifications.
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,

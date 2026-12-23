@@ -18,6 +18,7 @@ import com.shoutboxapp.shoutbox.screenstates.ChatMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val TAG = "ChatRepository"
@@ -43,6 +44,7 @@ class ChatRepository(
     private val session: SessionManager,
     private val dao: MessageDao,
     scope: CoroutineScope,
+    private val log: (String) -> Unit = { Log.w(TAG, it) },
 ) {
     /** The newest messages of the nearby channel, oldest first. */
     val messages: Flow<List<ChatMessage>> =
@@ -90,11 +92,17 @@ class ChatRepository(
         return result
     }
 
-    /** A message that came by FCM (see [messageFromFcmData]). */
+    /** A message that came by FCM (see [messageFromFcmData]). Ignored if nobody is logged in. */
     suspend fun saveFromFcm(data: Map<String, String>) {
+        // The app may have just been started for this push, so wait until the saved session is read.
+        val state = session.state.first { it != SessionState.Loading }
+        if (state !is SessionState.SignedIn) {
+            log("Ignoring an FCM message while logged out")
+            return
+        }
         val message = messageFromFcmData(data)
         if (message == null) {
-            Log.w(TAG, "Ignoring FCM data without a message")
+            log("Ignoring FCM data without a message")
             return
         }
         save(message)
