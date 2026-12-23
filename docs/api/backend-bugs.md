@@ -101,7 +101,7 @@ connection's entries. That user then silently stops receiving shouts until they 
 the connection being closed (compare the stored `ws` with the closing one).
 
 ## BB-8: Re-registering on one connection starts a second writer on the same socket
-**Status:** Suspected (seen in code) · **Severity:** Medium · **Found:** 2026-12-07
+**Status:** Fixed in backend branch `fix-v1-concurrent-write.main` (with BB-12; not merged yet) · **Severity:** Medium · **Found:** 2026-12-07
 
 **Where:** `addToLiveConnData` creates a new queue and starts `go ws_q.WriteAndPump()` on every
 `type:token`, even for a connection that already has one. The old writer goroutine keeps running
@@ -142,7 +142,7 @@ tokens gone). Rename the existing file on the server to `mydatabase.db` in the s
 until it is retired in favour of v2 (v2's path in `wsv2/store.go` is correct).
 
 ## BB-11: v2 could keep a closed connection in the hub after login
-**Status:** Fixed in backend PR #68 (not merged yet) · **Severity:** Medium (rare race) · **Found:** 2026-12-23
+**Status:** Fixed in backend PR #68 (merged and deployed 2026-12-23) · **Severity:** Medium (rare race) · **Found:** 2026-12-23
 
 **Where:** `wsv2/handlers.go` `loggedIn` sets the session, then calls `hub.add`. If the connection closed in
 between (failed write, full send queue), `close()` found nothing in the hub to remove, and `add` then stored the
@@ -151,3 +151,21 @@ next login.
 
 **Fix:** `hub.add` removes the connection again if it is already closed. Test:
 `TestAddAfterCloseLeavesNoDeadConnection`.
+
+## BB-12: v1 server crashes when a chat and a token reply are written at once
+**Status:** Fixed in backend branch `fix-v1-concurrent-write.main` (not merged yet) · **Severity:** High (server stops;
+also failed 2 of the last 6 deploys) · **Found:** 2026-12-23
+
+**Symptom:** CI's v1 tests fail with "connection refused" from `TestLateArrivalReceivesEarlierUsersChat` on, because
+the v1 server process has exited. Same in the 2026-12-10 deploy of backend #64 and the 2026-12-23 deploy of #69 (both
+passed on a re-run).
+
+**Cause:** `respondToTokenMessage` wrote the token reply straight to the socket, while the connection's `WriteAndPump`
+goroutine could be writing a chat at the same moment. gorilla/websocket panics on two concurrent writes
+("concurrent write to websocket connection"); in the pump goroutine nothing recovers that panic, so the whole server
+exits. Reproduced locally with a stress client (users registering while others shout): crash on the first try.
+
+**Fix:** every write goes through the connection's queue and its single writer; one writer per connection, reused on a
+repeated `token` (also fixes BB-8). Found and fixed while there: `HandleMessages` blocked forever on a full queue (one
+stuck receiver stopped delivery for everyone), and on `msg_store` when there was no backup file (`CI=true`: delivery
+stopped after 256 chats). After the fix: no crash under stress, 0 data races (was 5 per v1 test run).
