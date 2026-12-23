@@ -23,9 +23,12 @@ Branch `m7-notifications`. Merged today: #60 (M3c), #61 (open question #20, `cli
 - Logged **BB-13** (backend keeps pushing to a phone after logout). BB-12 marked merged (backend #70).
 - 1 new unit test; 68 in total, all passing. Release build on the emulator: Home → connection closed after ~1 s,
   reopen → reconnected; channel "Messages" registered.
+- **Two-account test** (second Firebase test number +91 9999999991, username `test_9991`, on a second emulator
+  `Pixel_7_Pro_API_35`): with `test_9999` in the background, `test_9991` sent a message → notification
+  "test_9991 / Notification test from test_9991" with the megaphone icon; tapping it opened the chat with the
+  message already saved (from the data push) and the notification gone. A wrong code showed "That code is wrong".
 
 **Next**
-- Owner: a second test account (another Firebase test number) or a real phone, to check a notification end to end.
 - Backend: fix BB-13.
 - M4 once open-questions 6–11 are answered.
 
