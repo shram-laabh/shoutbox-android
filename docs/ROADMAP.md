@@ -39,8 +39,9 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [x] Error-code mapping to user-facing messages
 - [x] Unit tests for JSON (de)serialization against the examples in `docs/api/wire-format.md`
 
-## M3: Auth (status: ready to start; M2 client and the backend's v2 login, live on `/v2/ws` since 2026-12-23, are done)
+## M3: Auth (status: in progress; 3 PRs: **M3a** login session, data side ✔ · **M3b** phone/OTP/username screens · **M3c** chat on v2, v1 removed)
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
+Items marked *(M3a)* are built and tested in `data/auth/SessionManager` but only take effect once M3c switches the app to v2.
 - [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
   enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers
 - [x] **Required before login ships:** backend serves encrypted WebSockets (BB-9: Caddy on `shoutboxapp.com`, backend
@@ -49,11 +50,12 @@ Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20;
 - [ ] Add the Firebase Auth library; phone number entry screen (India only: fixed +91, 10-digit number) → `verifyPhoneNumber`
 - [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; auto-fill / instant verification
 - [ ] Get the Firebase ID token and send it to the backend in `userAuth`
-- [ ] `userAuth` on first launch; store access token securely (EncryptedSharedPreferences / DataStore)
-- [ ] Send `updateFcmToken` when Firebase issues a new FCM token
-- [ ] `tokenAuth` on every reconnect; handle invalid or expired token → silently get a fresh Firebase ID token and redo
-  `userAuth`; only if that fails → back to the phone screen
-- [ ] Log out: clear the access token, Firebase sign-out (backend revoke, if it adds one)
+- [x] *(M3a)* `userAuth` after the first sign-in; access token stored encrypted (DataStore + Android Keystore key,
+  excluded from backups)
+- [x] *(M3a)* Send `updateFcmToken` when Firebase issues a new FCM token
+- [x] *(M3a)* `tokenAuth` on every reconnect; invalid or expired token → silently get a fresh Firebase ID token and redo
+  `userAuth`; only if that fails → signed out (phone screen)
+- [x] *(M3a)* Log out: backend `logout` revokes the token, app forgets it, Firebase sign-out (the button comes with M3b)
 - [ ] Username screen after first login (`setUsername`): 4–20 letters/digits/`_`, "can't be changed later" warning,
   handle `USERNAME_TAKEN` / `USERNAME_INVALID`
 - [ ] Replace old name screen with the phone + OTP + username flow
