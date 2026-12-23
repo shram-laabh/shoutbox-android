@@ -82,3 +82,22 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
     Details: [wire-format.md](wire-format.md#setusername).
 18. **DECIDED (2026-12-22): `sendMessage` reply** carries the server-assigned `messageId` and `timestamp`, so the
     sender's own message can be shown in order and replied to; the recipient count (spec P1) is an optional extra field.
+20. **OPEN (proposal, 2026-12-24): `clientMessageId` so a retried send isn't stored twice.** Today, if
+    `sendMessage` times out or the connection drops before `sendMessage.ok`, the app can't tell whether the server
+    stored the message. If the user sends it again, the server stores it twice with two `messageId`s, and everyone
+    nearby sees it twice.
+    - **Proposal:** `sendMessage` gets an optional `clientMessageId`: a random string (e.g. a UUID) the app makes per
+      message and reuses for every retry of that message.
+      ```json
+      {"type": "sendMessage", "requestId": "r12", "payload": {
+        "channelId": "nearby", "text": "hi", "replyOf": null, "clientMessageId": "3f1c9a2e-…"
+      }}
+      ```
+    - **Server:** if the same user already sent a message with that `clientMessageId` (remembered for e.g. 24 hours),
+      reply `sendMessage.ok` with the **original** `messageId` and `timestamp` and don't store or broadcast it again.
+      Without the field, behave as today. The `message` push could carry `clientMessageId` back to the sender only, so
+      the app can match it to its "sending…" message even if the reply was lost.
+    - **App (once agreed):** show the message at once as "sending…", retry automatically on Timeout/ConnectionLost
+      with the same `clientMessageId`, replace it with the server's `messageId`/`timestamp` when the reply arrives.
+    - To decide: accept as proposed? How long does the server remember ids? Push the field to the sender only, or
+      not at all?
