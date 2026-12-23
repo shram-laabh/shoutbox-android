@@ -42,8 +42,15 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     `V2Wire` (envelope JSON), `V2Client` (`call(op, request)` sends with a fresh `requestId` and returns the
     matching reply, or Timeout / ConnectionLost / NotConnected / Server error; `pushes` Flow for `message`),
     `V2ErrorMessages` (error → string resource, `isRetryable`).
-  - `ShoutRepository`: fetches the FCM token itself (`ensureFcmToken`, retried with backoff and a per-attempt
-    timeout via `data/Retry.kt`; re-triggered on network-available/resume), registers on every (re)connect
+  - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
+    `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
+    Both shared by v1 and v2.
+  - `auth/` (**v2 login**, M3a; not used until M3c): `SessionManager` (connects only while started + signed in;
+    `tokenAuth` on every connection, `TOKEN_INVALID` → Firebase ID token → `userAuth`, else signed out; retries;
+    `completeSignIn`, `setUsername`, `logout`, `updateFcmToken`; `state` + `isReady`), `SessionStore` /
+    `DataStoreSessionStore` (token encrypted with an Android Keystore key, excluded from backups),
+    `FirebaseIdTokens`. Provided by `di/AuthModule`.
+  - `ShoutRepository` (v1): registers on every (re)connect
     once FCM token + location are known, refuses to send shouts before that (`SendResult.NOT_REGISTERED`), parses
     incoming messages, writes them to Room. `messages` Flow reads Room (single source of truth).
   - `NameRepository`: saved display name; runs `LegacyDataImporter` before first read.
@@ -53,7 +60,8 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time),
   `data/remote/v2/` (`V2WireTest`: every example in wire-format.md; `V2ClientTest`: fake transport;
-  `V2ErrorMessagesTest`). `AppMainUiTest` (instrumented) is old and needs a backend.
+  `V2ErrorMessagesTest`), `data/auth/SessionManagerTest` (fake transport, store and Firebase; shared
+  `data/remote/FakeTransport`). `AppMainUiTest` (instrumented) is old and needs a backend.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
 Room and Hilt (no kapt). AGP 9 compiles Kotlin itself ("built-in Kotlin"): the app module does not apply

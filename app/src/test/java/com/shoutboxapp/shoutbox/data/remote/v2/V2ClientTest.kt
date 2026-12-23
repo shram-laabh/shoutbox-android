@@ -1,20 +1,15 @@
 package com.shoutboxapp.shoutbox.data.remote.v2
 
-import com.shoutboxapp.shoutbox.data.remote.FrameTransport
+import com.shoutboxapp.shoutbox.data.remote.FakeTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -22,25 +17,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class V2ClientTest {
-
-    /** Stands in for the WebSocket: records what is sent and lets the test play the server. */
-    private class FakeTransport : FrameTransport {
-        override val isConnected = MutableStateFlow(true)
-        override val incoming = MutableSharedFlow<String>(extraBufferCapacity = 16)
-        val sent = mutableListOf<String>()
-        override fun connect() {}
-        override fun disconnect() {}
-        override fun send(text: String): Boolean {
-            if (!isConnected.value) return false
-            sent += text
-            return true
-        }
-
-        fun requestIdOf(index: Int): String =
-            Json.parseToJsonElement(sent[index]).jsonObject["requestId"]!!.jsonPrimitive.content
-
-        suspend fun receive(text: String) = incoming.emit(text)
-    }
 
     private val transport = FakeTransport()
     private val logged = mutableListOf<String>()

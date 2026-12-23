@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.shoutboxapp.shoutbox.data.FcmTokenRepository
 import com.shoutboxapp.shoutbox.data.local.NotificationDao
 import com.shoutboxapp.shoutbox.data.local.NotificationEntity
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -19,6 +20,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class PushNotificationService : FirebaseMessagingService() {
     @Inject lateinit var messageDao: NotificationDao
+    @Inject lateinit var fcmTokens: FcmTokenRepository
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
@@ -49,8 +51,9 @@ class PushNotificationService : FirebaseMessagingService() {
     }
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        // Handle the new FCM token, typically by sending it to the server
         Log.d("FCM_svc", "On New Token")
+        // v1 re-registers with it; v2 sends updateFcmToken.
+        fcmTokens.onNewToken(token)
     }
     private fun sendNotification(title: String?, message: String?) {
         val intent = Intent(this, MainActivity::class.java)

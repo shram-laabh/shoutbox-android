@@ -5,6 +5,38 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-23 (later): M3a, v2 login session (data side)
+Branch `m3a-v2-session`. Also merged today: #56 (BB-12), #57 (open question #19).
+
+**Done**
+- M3 split into three PRs: **M3a** login session (this one), **M3b** phone + OTP + username screens, **M3c** chat on
+  v2 and v1 removed.
+- `data/auth/SessionManager`: opens the v2 connection only while the app is started and someone is signed in; on every
+  connection sends `tokenAuth`; on `TOKEN_INVALID` gets a Firebase ID token and sends `userAuth` on the same connection;
+  signs out only if that fails too. Retries network/`INTERNAL` trouble with growing waits (2 s → 60 s). Also
+  `completeSignIn()` (first `userAuth` after OTP), `setUsername`, `logout`, and `updateFcmToken` when the FCM token changes.
+  `isReady` = the current connection is logged in.
+- `DataStoreSessionStore`: access token encrypted with an Android Keystore AES key; userId and username beside it. The
+  file is excluded from backups (the key can't be restored on another phone anyway).
+- FCM token and location moved out of `ShoutRepository` into `FcmTokenRepository` and `location/LocationRepository`,
+  shared by v1 and v2. `PushNotificationService.onNewToken` now passes new tokens on (v1 re-registers with them).
+- Added `firebase-auth` (from the existing Firebase BOM) and `datastore-preferences` 1.3.0.
+- 19 new unit tests (`SessionManagerTest`); 61 in total, all passing. Debug and release builds pass; the release
+  build on the emulator still runs v1 against production (FCM token fetched, `wss://` connected).
+
+**Next**
+- M3b: phone number screen (+91, 10 digits) → `verifyPhoneNumber`, OTP screen (resend cooldown, auto-fill), then
+  `SessionManager.completeSignIn()`; username screen.
+- M3c: chat over v2 (`sendMessage`, `message` push, dedupe by `messageId`), replace the name screen, remove v1.
+
+**Notes**
+- The app must call `SessionManager.start()` while it is open (M3c, from MainActivity/ViewModel); without it the
+  connection closes again after the first sign-in.
+- If the app is killed between OTP and the `userAuth` reply, Firebase is signed in but nothing is saved: M3b's phone
+  screen should notice a Firebase user and call `completeSignIn()` without a new SMS.
+
+---
+
 ## 2026-12-23: Backend v2 live, M2 v2 client
 PRs: app #51, #52 (M1.5), #53 merged; #54 (BB-10/11 logged), this one (M2). Backend: #67 merged and deployed, #68 open.
 
