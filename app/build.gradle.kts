@@ -104,6 +104,7 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.hilt:hilt-navigation-compose:1.2.0") // hiltViewModel(); 1.3+ needs compileSdk 37
     implementation ("org.java-websocket:Java-WebSocket:1.5.2")
     implementation("androidx.navigation:navigation-compose:2.8.6")
     implementation("androidx.core:core-ktx:1.15.0")

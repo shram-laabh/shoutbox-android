@@ -14,4 +14,43 @@
     <string name="error_username_invalid">Usernames are 4–20 characters: letters, digits and _.</string>
     <string name="error_username_already_set">You already have a username, and it can\'t be changed.</string>
     <string name="error_not_in_channel">You\'re not in this channel.</string>
+
+    <!-- Login: phone number and SMS code (screens/LoginScreen.kt) -->
+    <string name="login_title">Sign in with your phone number</string>
+    <string name="login_phone_label">Mobile number</string>
+    <string name="login_phone_hint">We\'ll text you a 6-digit code. Only Indian (+91) numbers for now.</string>
+    <string name="login_send_code">Send code</string>
+    <string name="login_code_title">Enter the code</string>
+    <string name="login_code_sent_to">We sent a 6-digit code to %1$s</string>
+    <string name="login_code_label">6-digit code</string>
+    <string name="login_verify">Verify</string>
+    <string name="login_resend">Resend code</string>
+    <string name="login_resend_in">Resend code in %1$d s</string>
+    <string name="login_change_number">Change number</string>
+    <string name="login_finishing">Signing you in…</string>
+    <string name="login_retry">Try again</string>
+    <string name="login_error_invalid_number">That doesn\'t look like a valid mobile number.</string>
+    <string name="login_error_too_many_requests">Too many attempts. Wait a while and try again.</string>
+    <string name="login_error_wrong_code">That code is wrong. Check the SMS and try again.</string>
+    <string name="login_error_code_expired">That code has expired. Tap Resend code for a new one.</string>
+    <string name="login_error_no_location">Shoutbox needs your location to find people near you. Allow location access in Settings, then try again.</string>
+    <string name="login_error_generic">Something went wrong signing you in. Try again.</string>
+
+    <!-- Choosing a username (screens/UsernameScreen.kt) -->
+    <string name="username_title">Choose a username</string>
+    <string name="username_body">People nearby see it on your messages.</string>
+    <string name="username_label">Username</string>
+    <string name="username_rules">4–20 characters: letters, digits and _. It can\'t be changed later.</string>
+    <string name="username_continue">Continue</string>
+    <string name="username_waiting">Connecting…</string>
+    <string name="username_confirm_title">Use “%1$s”?</string>
+    <string name="username_confirm_body">You can\'t change your username later.</string>
+    <string name="username_confirm_yes">Use it</string>
+    <string name="username_confirm_no">Go back</string>
+
+    <!-- Chat -->
+    <string name="chat_logout">Log out</string>
+    <string name="chat_logout_confirm_title">Log out?</string>
+    <string name="chat_logout_confirm_body">To sign in again you\'ll need your phone number and a new SMS code.</string>
+    <string name="cancel">Cancel</string>
 </resources>

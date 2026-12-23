@@ -33,6 +33,13 @@ class FakeTransport(
         isConnected.value = false
     }
 
+    var reconnectNowCalls = 0
+        private set
+
+    override fun reconnectNow() {
+        reconnectNowCalls++
+    }
+
     override fun send(text: String): Boolean {
         if (!isConnected.value) return false
         sent += text

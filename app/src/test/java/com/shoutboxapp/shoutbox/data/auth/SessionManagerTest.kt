@@ -35,6 +35,7 @@ class SessionManagerTest {
     private class FakeFirebase(var token: String? = "firebase-id-token") : FirebaseIdTokens {
         var signedOut = false
         var failWith: Exception? = null
+        override val isSignedIn get() = token != null
         override suspend fun idToken(): String? {
             failWith?.let { throw it }
             return token

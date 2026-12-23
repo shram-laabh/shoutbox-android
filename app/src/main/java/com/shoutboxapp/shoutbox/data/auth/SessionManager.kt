@@ -133,6 +133,9 @@ class SessionManager(
         started.value = false
     }
 
+    /** The network is back or the app was resumed: if the connection is down, retry it now. */
+    fun reconnectNow() = client.reconnectNow()
+
     /**
      * First login, right after the user signed in with Firebase (phone + OTP): sends `userAuth`.
      * Opens the connection if needed and waits up to 15 s each for it and for a location.

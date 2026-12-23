@@ -18,6 +18,9 @@ interface FrameTransport {
 
     fun disconnect()
 
+    /** If a connection is wanted but down, tries again right away instead of waiting out the backoff. */
+    fun reconnectNow()
+
     /** Sends [text]. Returns false if there is no open connection. */
     fun send(text: String): Boolean
 }

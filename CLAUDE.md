@@ -25,13 +25,15 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M2)
+## Current architecture (after M3b)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI. `di/DatabaseModule` provides `AppDatabase` + DAOs;
   `di/SocketModule` provides the v1 `ShoutboxSocket`, the v2 one (qualifier `@V2Socket`) and `V2Client`;
   everything else uses `@Inject constructor`.
-- `MainActivity` (`@AndroidEntryPoint`) gets activity-scoped `ShoutsViewModel` / `NameViewModel` via
+- `MainActivity` (`@AndroidEntryPoint`) gets activity-scoped `SessionViewModel` / `ShoutsViewModel` via
   `by viewModels()`. It asks for location permission once, forwards network-available and onResume events
-  to `ShoutsViewModel`, and hosts the NavHost: `launch` → `name` → `chat` (`Routes`).
+  to both, and hosts the NavHost (`Routes`: `launch`, `login`, `username`, `chat`). `FollowSession` navigates whenever
+  the session state changes (signed out → login, no username → username, else chat) and clears the back stack.
+  Login and username screens get their own ViewModels with `hiltViewModel()` (`LoginViewModel`, `UsernameViewModel`).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
     backoff, exposes `isConnected` / `incoming`. v1 uses `BuildConfig.WS_URL`, v2 `BuildConfig.WS_V2_URL`.
@@ -45,7 +47,8 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
     Both shared by v1 and v2.
-  - `auth/` (**v2 login**, M3a; not used until M3c): `SessionManager` (connects only while started + signed in;
+  - `auth/` (**v2 login**, M3a/M3b): `PhoneAuth` / `FirebasePhoneAuth` (SMS code via Firebase, as a Flow of
+    events), `InputRules` (+91 number, username rules), `SessionManager` (connects only while started + signed in;
     `tokenAuth` on every connection, `TOKEN_INVALID` → Firebase ID token → `userAuth`, else signed out; retries;
     `completeSignIn`, `setUsername`, `logout`, `updateFcmToken`; `state` + `isReady`), `SessionStore` /
     `DataStoreSessionStore` (token encrypted with an Android Keystore key, excluded from backups),
@@ -53,7 +56,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   - `ShoutRepository` (v1): registers on every (re)connect
     once FCM token + location are known, refuses to send shouts before that (`SendResult.NOT_REGISTERED`), parses
     incoming messages, writes them to Room. `messages` Flow reads Room (single source of truth).
-  - `NameRepository`: saved display name; runs `LegacyDataImporter` before first read.
+  - `NameRepository` + `LegacyDataImporter`: old display name, **unused since M3b** (removed in M3c).
   - `local/AppDatabase`: one Room DB, file `notification_database`, v3 (`notification_table`, `name_table`).
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data → Room; notification payload → system notification.
@@ -61,7 +64,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time),
   `data/remote/v2/` (`V2WireTest`: every example in wire-format.md; `V2ClientTest`: fake transport;
   `V2ErrorMessagesTest`), `data/auth/SessionManagerTest` (fake transport, store and Firebase; shared
-  `data/remote/FakeTransport`). `AppMainUiTest` (instrumented) is old and needs a backend.
+  `data/remote/FakeTransport`), `data/auth/InputRulesTest`. `AppMainUiTest` (instrumented) is old and needs a backend.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
 Room and Hilt (no kapt). AGP 9 compiles Kotlin itself ("built-in Kotlin"): the app module does not apply

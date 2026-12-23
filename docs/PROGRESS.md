@@ -5,6 +5,42 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-23 (night): M3b, phone + OTP + username screens
+Branch `m3b-login-screens`. M3a merged as #58.
+
+**Done**
+- `data/auth/PhoneAuth` (`FirebasePhoneAuth`): Firebase `verifyPhoneNumber` as a Flow of CodeSent / SignedIn /
+  Failed, `verifyCode`, resend with Firebase's resend token, Firebase errors → invalid number / too many requests /
+  wrong code / expired / network. `InputRules`: +91, Indian mobile (10 digits starting 6–9), pasted "+91 …" cleaned,
+  username rule.
+- `LoginScreen` + `LoginViewModel` (phone → code → "Signing you in…" with Try again), `UsernameScreen` +
+  `UsernameViewModel` ("can't be changed later" confirmation), `SessionViewModel` (activity-wide: starts/stops the
+  session, network/resume, logout). MainActivity picks the screen from the session state (signed out → login, no
+  username → username, else chat) and clears the back stack on every change.
+- Chat: "Change My Name" removed, **Log out** button with confirmation. v1 shouts use the v2 username.
+- Removed `NameScreen`, `NameViewModel`, `InputDialog`. Added `hilt-navigation-compose` 1.2.0 for `hiltViewModel()`
+  (1.3+ needs compileSdk 37).
+- `FrameTransport.reconnectNow()` (v2 socket now also retries at once on network-available / resume);
+  `FirebaseIdTokens.isSignedIn`.
+- 4 new unit tests (`InputRulesTest`), 65 in total, all passing. Debug and release builds pass.
+- **Tested end to end on the emulator against production v2** (release build, Firebase test number +91 9999999999):
+  code sent → code accepted → `userAuth` → username screen → `setUsername` "test_9999" → chat; app restart goes straight
+  to chat (`tokenAuth`); Log out → server closes with "logged out", phone screen, no reconnect; signing in again goes
+  straight to chat (account keeps its username).
+
+**Next**
+- M3c: chat over v2, remove v1 and the old name storage (see ROADMAP).
+
+**Notes**
+- The production v2 database now has a test user for +91 9999999999 with username `test_9999`.
+- The v1 socket still connects even on the login screen (ShoutsViewModel is created by MainActivity's network
+  callback); goes away with v1 in M3c.
+- On logout the socket logs "Reconnecting in 1000ms" because the server closes first; the session's disconnect
+  cancels it a moment later (checked: no reconnect).
+- `NameRepository` / `LegacyDataImporter` are now unused; removed in M3c with a Room migration for `name_table`.
+
+---
+
 ## 2026-12-23 (later): M3a, v2 login session (data side)
 Branch `m3a-v2-session`. Also merged today: #56 (BB-12), #57 (open question #19).
 

@@ -39,26 +39,29 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [x] Error-code mapping to user-facing messages
 - [x] Unit tests for JSON (de)serialization against the examples in `docs/api/wire-format.md`
 
-## M3: Auth (status: in progress; 3 PRs: **M3a** login session, data side ✔ · **M3b** phone/OTP/username screens · **M3c** chat on v2, v1 removed)
+## M3: Auth (status: in progress; 3 PRs: **M3a** login session ✔ · **M3b** phone/OTP/username screens ✔ · **M3c** chat on v2, v1 removed)
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
-Items marked *(M3a)* are built and tested in `data/auth/SessionManager` but only take effect once M3c switches the app to v2.
+Since M3b the app requires the v2 login; the chat itself still runs on v1 (under the v2 username) until M3c.
 - [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
   enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers
 - [x] **Required before login ships:** backend serves encrypted WebSockets (BB-9: Caddy on `shoutboxapp.com`, backend
   PR #65, deployed 2026-12-21) and the release `WS_URL` is `wss://shoutboxapp.com/ws` (app PR #49). Verified: release
   build on the emulator connects to production over `wss://`.
-- [ ] Add the Firebase Auth library; phone number entry screen (India only: fixed +91, 10-digit number) → `verifyPhoneNumber`
-- [ ] OTP entry screen: verify code, resend with cooldown, handle wrong/expired code; auto-fill / instant verification
-- [ ] Get the Firebase ID token and send it to the backend in `userAuth`
+- [x] *(M3b)* Add the Firebase Auth library; phone number entry screen (India only: fixed +91, 10-digit number) → `verifyPhoneNumber`
+- [x] *(M3b)* OTP entry screen: verify code, resend with 60 s cooldown, handle wrong/expired code; instant verification /
+  SMS read by Firebase itself
+- [x] *(M3b)* Get the Firebase ID token and send it to the backend in `userAuth`
 - [x] *(M3a)* `userAuth` after the first sign-in; access token stored encrypted (DataStore + Android Keystore key,
   excluded from backups)
 - [x] *(M3a)* Send `updateFcmToken` when Firebase issues a new FCM token
 - [x] *(M3a)* `tokenAuth` on every reconnect; invalid or expired token → silently get a fresh Firebase ID token and redo
   `userAuth`; only if that fails → signed out (phone screen)
-- [x] *(M3a)* Log out: backend `logout` revokes the token, app forgets it, Firebase sign-out (the button comes with M3b)
-- [ ] Username screen after first login (`setUsername`): 4–20 letters/digits/`_`, "can't be changed later" warning,
+- [x] *(M3a)* Log out: backend `logout` revokes the token, app forgets it, Firebase sign-out (button in the chat top bar since M3b)
+- [x] *(M3b)* Username screen after first login (`setUsername`): 4–20 letters/digits/`_`, "can't be changed later" warning,
   handle `USERNAME_TAKEN` / `USERNAME_INVALID`
-- [ ] Replace old name screen with the phone + OTP + username flow
+- [x] *(M3b)* Replace old name screen with the phone + OTP + username flow
+- [ ] *(M3c)* Chat over v2 (`sendMessage`, `message` push, dedupe by `messageId`); remove v1 (`Protocol`, v1 socket,
+  `ShoutRepository` v1 parts), `NameRepository`, `LegacyDataImporter` and `name_table` (Room migration)
 
 ## M4: Zones & channels (status: blocked: open-questions 6–11)
 - [ ] Show current zone name in the top bar
