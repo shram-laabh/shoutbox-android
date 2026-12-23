@@ -1,0 +1,179 @@
+package com.shoutboxapp.shoutbox.data
+
+import com.shoutboxapp.shoutbox.data.auth.FakeFirebase
+import com.shoutboxapp.shoutbox.data.auth.FakeStore
+import com.shoutboxapp.shoutbox.data.auth.SessionManager
+import com.shoutboxapp.shoutbox.data.auth.StoredSession
+import com.shoutboxapp.shoutbox.data.local.MessageDao
+import com.shoutboxapp.shoutbox.data.local.MessageEntity
+import com.shoutboxapp.shoutbox.data.remote.FakeTransport
+import com.shoutboxapp.shoutbox.data.remote.v2.SendMessageReply
+import com.shoutboxapp.shoutbox.data.remote.v2.V2Client
+import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
+import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
+import com.shoutboxapp.shoutbox.location.LatLng
+import com.shoutboxapp.shoutbox.screenstates.ChatMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatRepositoryTest {
+
+    /** Room stand-in: a list, keyed by messageId like the real table (later duplicates are ignored). */
+    private class FakeDao : MessageDao {
+        val rows = MutableStateFlow<List<MessageEntity>>(emptyList())
+        override suspend fun insert(message: MessageEntity) {
+            if (rows.value.none { it.messageId == message.messageId }) rows.value += message
+        }
+        override fun latest(channelId: String, limit: Int): Flow<List<MessageEntity>> = rows.map { all ->
+            all.filter { it.channelId == channelId }.sortedByDescending { it.timestamp }.take(limit)
+        }
+        override suspend fun deleteAllButNewest(keep: Int) {
+            rows.value = rows.value.sortedByDescending { it.timestamp }.take(keep)
+        }
+        override suspend fun deleteAll() {
+            rows.value = emptyList()
+        }
+    }
+
+    private val transport = FakeTransport(connected = false, opensOnConnect = true)
+    private val dao = FakeDao()
+    private val store = FakeStore(StoredSession(accessToken = "access-1", userId = "1234", username = "asha"))
+
+    private lateinit var session: SessionManager
+
+    private suspend fun TestScope.newRepository(loggedIn: Boolean = true): ChatRepository {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val client = V2Client(transport, scope, replyTimeoutMs = 5_000, log = {})
+        session = SessionManager(
+            client, store, FakeFirebase(), MutableStateFlow(LatLng(1.0, 2.0)), MutableStateFlow("fcm"), scope, log = {},
+        )
+        val repository = ChatRepository(client, session, dao, scope)
+        if (loggedIn) {
+            session.start()
+            runCurrent()
+            reply(0, """{"accessTokenExpiresAt":1,"userId":"1234","username":"asha"}""")
+        }
+        return repository
+    }
+
+    private suspend fun reply(index: Int, payload: String) {
+        transport.receive(
+            """{"type":"${transport.typeOf(index)}.ok","requestId":"${transport.requestIdOf(index)}","payload":$payload}""",
+        )
+    }
+
+    private fun push(id: String, sender: String = "77", name: String = "ravi", text: String = "hi", time: Long = 100) =
+        """{"type":"message","payload":{"messageId":"$id","channelId":"nearby","senderId":"$sender",
+           "senderUsername":"$name","text":"$text","replyOf":null,"timestamp":$time}}"""
+
+    @Test
+    fun `a pushed message is saved and shown`() = runTest {
+        val repository = newRepository()
+        transport.receive(push("m1"))
+        assertEquals(
+            listOf(ChatMessage("m1", "ravi", "hi", 100, isMine = false)),
+            repository.messages.first(),
+        )
+    }
+
+    @Test
+    fun `messages are shown oldest first`() = runTest {
+        val repository = newRepository()
+        transport.receive(push("m2", time = 200))
+        transport.receive(push("m1", time = 100))
+        assertEquals(listOf("m1", "m2"), repository.messages.first().map { it.messageId })
+    }
+
+    @Test
+    fun `send saves the message with the server's id and time, and the echo isn't shown twice`() = runTest {
+        val repository = newRepository()
+        val result = async { repository.send("  hello  ") }
+        runCurrent()
+
+        assertEquals("sendMessage", transport.typeOf(1))
+        val payload = transport.payloadOf(1)
+        assertEquals("nearby", payload["channelId"]!!.jsonPrimitive.content)
+        assertEquals("trimmed", "hello", payload["text"]!!.jsonPrimitive.content)
+
+        reply(1, """{"messageId":"m9","timestamp":500}""")
+        assertEquals(V2Result.Ok(SendMessageReply("m9", 500)), result.await())
+        // The server also pushes our own copy; it has the same messageId.
+        transport.receive(push("m9", sender = "1234", name = "asha", text = "hello", time = 500))
+
+        assertEquals(
+            listOf(ChatMessage("m9", "asha", "hello", 500, isMine = true)),
+            repository.messages.first(),
+        )
+    }
+
+    @Test
+    fun `a failed send saves nothing`() = runTest {
+        val repository = newRepository()
+        val result = async { repository.send("hello") }
+        runCurrent()
+        transport.receive("""{"type":"error","requestId":"${transport.requestIdOf(1)}","code":"INTERNAL","message":"x"}""")
+        assertTrue(result.await() is V2Result.Failed)
+        assertTrue(dao.rows.value.isEmpty())
+    }
+
+    @Test
+    fun `send before login is NotConnected`() = runTest {
+        val repository = newRepository(loggedIn = false)
+        assertEquals(V2Result.Failed(V2Error.NotConnected), repository.send("hello"))
+        assertTrue(transport.sent.isEmpty())
+    }
+
+    @Test
+    fun `the same message by FCM and WebSocket is stored once`() = runTest {
+        val repository = newRepository()
+        transport.receive(push("m1"))
+        repository.saveFromFcm(
+            mapOf(
+                "type" to "message", "messageId" to "m1", "channelId" to "nearby", "senderId" to "77",
+                "senderUsername" to "ravi", "text" to "hi", "timestamp" to "100",
+            ),
+        )
+        assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test
+    fun `logging out clears the messages`() = runTest {
+        val repository = newRepository()
+        transport.receive(push("m1"))
+        val logout = async { session.logout() }
+        runCurrent()
+        reply(1, "{}")
+        logout.await()
+        assertTrue(dao.rows.value.isEmpty())
+        assertTrue(repository.messages.first().isEmpty())
+    }
+
+    @Test
+    fun `FCM data is read as wire-format describes it`() {
+        val data = mapOf(
+            "type" to "message", "messageId" to "m1", "channelId" to "nearby", "senderId" to "77",
+            "senderUsername" to "ravi", "text" to "hi", "timestamp" to "100",
+        )
+        assertEquals(MessageEntity("m1", "nearby", "77", "ravi", "hi", null, 100), messageFromFcmData(data))
+        assertEquals("m0", messageFromFcmData(data + ("replyOf" to "m0"))?.replyOf)
+        assertNull("other types", messageFromFcmData(data + ("type" to "zoneChanged")))
+        assertNull("missing field", messageFromFcmData(data - "text"))
+        assertNull("bad timestamp", messageFromFcmData(data + ("timestamp" to "soon")))
+        assertNull("old v1 payload", messageFromFcmData(mapOf("user" to "x", "body" to "y", "distance" to "1.0")))
+    }
+}

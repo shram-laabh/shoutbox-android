@@ -25,46 +25,43 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M3b)
-- `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI. `di/DatabaseModule` provides `AppDatabase` + DAOs;
-  `di/SocketModule` provides the v1 `ShoutboxSocket`, the v2 one (qualifier `@V2Socket`) and `V2Client`;
-  everything else uses `@Inject constructor`.
-- `MainActivity` (`@AndroidEntryPoint`) gets activity-scoped `SessionViewModel` / `ShoutsViewModel` via
-  `by viewModels()`. It asks for location permission once, forwards network-available and onResume events
-  to both, and hosts the NavHost (`Routes`: `launch`, `login`, `username`, `chat`). `FollowSession` navigates whenever
-  the session state changes (signed out → login, no username → username, else chat) and clears the back stack.
-  Login and username screens get their own ViewModels with `hiltViewModel()` (`LoginViewModel`, `UsernameViewModel`).
+## Current architecture (after M3, 2026-12-24: the app runs entirely on protocol v2)
+- `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start.
+  `di/DatabaseModule` provides `AppDatabase` + `MessageDao`; `di/SocketModule` provides the one `ShoutboxSocket`
+  (`BuildConfig.WS_V2_URL`), `V2Client` and `ChatRepository`; `di/AuthModule` provides `SessionManager` and binds the
+  auth interfaces; everything else uses `@Inject constructor`.
+- `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (starts/stops
+  the session, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
+  (`Routes`: `launch`, `login`, `username`, `chat`). `FollowSession` navigates whenever the session state changes
+  (signed out → login, no username → username, else chat) and clears the back stack. Each screen gets its own
+  ViewModel with `hiltViewModel()` (`LoginViewModel`, `UsernameViewModel`, `ChatViewModel`).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
-    backoff, exposes `isConnected` / `incoming`. v1 uses `BuildConfig.WS_URL`, v2 `BuildConfig.WS_V2_URL`.
-  - `remote/Protocol`: kotlinx.serialization types for the **v1** protocol (`type: token|chat`,
-    responses keyed by `typeofresponse`). Still what the app runs on; M3 moves the app to v2 and removes it.
-  - `remote/v2/` (**protocol v2**, `docs/api/wire-format.md`; built in M2, not used by the app until M3):
-    `V2Messages` (payload classes, `Operations` = request type + reply type, `ErrorCode`, `V2Error`, `V2Result`),
-    `V2Wire` (envelope JSON), `V2Client` (`call(op, request)` sends with a fresh `requestId` and returns the
-    matching reply, or Timeout / ConnectionLost / NotConnected / Server error; `pushes` Flow for `message`),
-    `V2ErrorMessages` (error → string resource, `isRetryable`).
+    backoff, `reconnectNow`, exposes `isConnected` / `incoming`.
+  - `remote/v2/` (**protocol v2**, `docs/api/wire-format.md`): `V2Messages` (payload classes, `Operations` = request
+    type + reply type, `ErrorCode`, `V2Error`, `V2Result`, `NEARBY_CHANNEL_ID`), `V2Wire` (envelope JSON), `V2Client`
+    (`call(op, request)` sends with a fresh `requestId` and returns the matching reply, or Timeout / ConnectionLost /
+    NotConnected / Server error; `pushes` Flow for `message`), `V2ErrorMessages` (error → string resource, `isRetryable`).
+  - `auth/`: `PhoneAuth` / `FirebasePhoneAuth` (SMS code via Firebase, as a Flow of events), `InputRules` (+91 number,
+    username rules), `SessionManager` (connects only while started + signed in; `tokenAuth` on every connection,
+    `TOKEN_INVALID` → Firebase ID token → `userAuth`, else signed out; retries; `completeSignIn`, `setUsername`,
+    `logout`, `updateFcmToken`; `state` + `isReady`), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
+    Android Keystore key, excluded from backups), `FirebaseIdTokens`.
+  - `ChatRepository`: `send()` (`sendMessage` to `"nearby"` until M4 channels; saves our message with the server's id
+    and time), saves `message` pushes and FCM data (`messageFromFcmData`), clears messages on logout. `messages` Flow
+    reads Room (single source of truth); duplicates are dropped by `messageId`.
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
-    Both shared by v1 and v2.
-  - `auth/` (**v2 login**, M3a/M3b): `PhoneAuth` / `FirebasePhoneAuth` (SMS code via Firebase, as a Flow of
-    events), `InputRules` (+91 number, username rules), `SessionManager` (connects only while started + signed in;
-    `tokenAuth` on every connection, `TOKEN_INVALID` → Firebase ID token → `userAuth`, else signed out; retries;
-    `completeSignIn`, `setUsername`, `logout`, `updateFcmToken`; `state` + `isReady`), `SessionStore` /
-    `DataStoreSessionStore` (token encrypted with an Android Keystore key, excluded from backups),
-    `FirebaseIdTokens`. Provided by `di/AuthModule`.
-  - `ShoutRepository` (v1): registers on every (re)connect
-    once FCM token + location are known, refuses to send shouts before that (`SendResult.NOT_REGISTERED`), parses
-    incoming messages, writes them to Room. `messages` Flow reads Room (single source of truth).
-  - `NameRepository` + `LegacyDataImporter`: old display name, **unused since M3b** (removed in M3c).
-  - `local/AppDatabase`: one Room DB, file `notification_database`, v3 (`notification_table`, `name_table`).
+  - `local/AppDatabase`: one Room DB, file `notification_database`, v4: `messages` (`MessageEntity`, primary key
+    `messageId`). Migration 3→4 dropped the v1 tables.
 - `location/LocationProvider`: reads location (never requests permission).
-- `PushNotificationService` (`@AndroidEntryPoint`): FCM data → Room; notification payload → system notification.
+- `PushNotificationService` (`@AndroidEntryPoint`): FCM data → `ChatRepository.saveFromFcm`; notification payload →
+  system notification; new FCM token → `FcmTokenRepository`.
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
-- Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time),
-  `data/remote/v2/` (`V2WireTest`: every example in wire-format.md; `V2ClientTest`: fake transport;
-  `V2ErrorMessagesTest`), `data/auth/SessionManagerTest` (fake transport, store and Firebase; shared
-  `data/remote/FakeTransport`), `data/auth/InputRulesTest`. `AppMainUiTest` (instrumented) is old and needs a backend.
+- Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
+  example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,
+  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`. Shared fakes: `data/remote/FakeTransport`,
+  `data/auth/FakeAuth.kt`. `AppMainUiTest` (instrumented) is old v1-era and needs rewriting.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
 Room and Hilt (no kapt). AGP 9 compiles Kotlin itself ("built-in Kotlin"): the app module does not apply

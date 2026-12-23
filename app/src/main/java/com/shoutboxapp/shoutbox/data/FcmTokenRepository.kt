@@ -21,7 +21,7 @@ private const val FCM_TOKEN_TIMEOUT_MS = 20_000L
 
 /**
  * The Firebase push (FCM) token, which the server needs to send notifications to this phone.
- * Shared by protocol v1 ([ShoutRepository]) and v2 ([com.shoutboxapp.shoutbox.data.auth.SessionManager]).
+ * Sent to the server at login and with `updateFcmToken` ([com.shoutboxapp.shoutbox.data.auth.SessionManager]).
  */
 @Singleton
 class FcmTokenRepository @Inject constructor() {

@@ -5,6 +5,39 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24: M3c, chat on v2, v1 removed (M3 done)
+Branch `m3c-chat-v2`. M3b merged as #59.
+
+**Done**
+- `data/ChatRepository` (replaces `ShoutRepository`): `send()` → `sendMessage` to `"nearby"`, saves our message with
+  the server's `messageId` / `timestamp`; `message` pushes and FCM data (`messageFromFcmData`) saved to Room; clears
+  messages on logout. Started from `ShoutboxApp` so it saves pushes from app start.
+- Room v4: `messages` table (primary key `messageId`, insert-or-ignore) replaces `notification_table` and
+  `name_table`; migration 3→4 drops the old tables (v1 messages have no ids, so they can't be kept).
+- `ChatViewModel` (screen-scoped, replaces `ShoutsViewModel`): draft kept if sending fails, error toasts from
+  `V2ErrorMessages`, Shout disabled while connecting/sending. Chat screen: title "Nearby" with "Connecting…", own
+  messages marked "(you)" in cyan; distance and nearby-user count removed (v2 has neither).
+- `PushNotificationService` reads the v2 FCM data (wire-format.md). Removed `Protocol`, `ProtocolTest`, v1 socket and
+  `BuildConfig.WS_URL`, `NameRepository`, `LegacyDataImporter`, name/notification DAOs and entities.
+- 8 new unit tests (`ChatRepositoryTest`); shared test fakes in `data/auth/FakeAuth.kt`. 67 tests, all passing.
+  Debug and release builds pass.
+- **Emulator, release build against production:** installed over the M3b build (DB v3 with v1 messages, logged in as
+  `test_9999`): migration ran, old messages gone, still logged in, only `/v2/ws` connects; sent "Hello from M3c over
+  v2" → shown once as "test_9999 (you)" with server time (echo deduped); still there after a restart.
+
+**Next**
+- M4 zones & channels: blocked on open-questions 6–11 (owner to answer).
+- Could be done meanwhile: M7 (notification opens the chat; check FCM payloads from the backend), M8 history spec.
+
+**Notes**
+- Not tested on a device: a message from *another* user (needs a second account); covered by `ChatRepositoryTest`.
+- On the emulator, adb's Enter key adds a space instead of sending (the text box is multi-line); the keyboard's Send
+  key and the Shout button send.
+- `local.properties` may still have a commented `shoutbox.debug.wsUrl` line; it is no longer read (only
+  `shoutbox.debug.wsV2Url`).
+
+---
+
 ## 2026-12-23 (night): M3b, phone + OTP + username screens
 Branch `m3b-login-screens`. M3a merged as #58.
 
