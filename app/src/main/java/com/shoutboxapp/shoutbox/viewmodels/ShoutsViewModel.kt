@@ -2,9 +2,10 @@ package com.shoutboxapp.shoutbox.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.shoutboxapp.shoutbox.data.NameRepository
 import com.shoutboxapp.shoutbox.data.SendResult
 import com.shoutboxapp.shoutbox.data.ShoutRepository
+import com.shoutboxapp.shoutbox.data.auth.SessionManager
+import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.screenstates.ShoutsState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,16 +24,18 @@ import javax.inject.Inject
 @HiltViewModel
 class ShoutsViewModel @Inject constructor(
     private val shoutRepository: ShoutRepository,
-    private val nameRepository: NameRepository,
+    session: SessionManager,
 ) : ViewModel() {
 
     val state: StateFlow<ShoutsState> = combine(
         shoutRepository.messages,
         shoutRepository.isConnected,
         shoutRepository.nearbyUsers,
-        nameRepository.name,
-    ) { messages, connected, nearby, name ->
-        ShoutsState(chatHistory = messages, isConnected = connected, nearbyUsersNum = nearby, username = name.orEmpty())
+        session.state,
+    ) { messages, connected, nearby, sessionState ->
+        // Until M3c moves the chat to v2, v1 shouts go out under the v2 username.
+        val username = (sessionState as? SessionState.SignedIn)?.username.orEmpty()
+        ShoutsState(chatHistory = messages, isConnected = connected, nearbyUsersNum = nearby, username = username)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ShoutsState())
 
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -61,10 +64,6 @@ class ShoutsViewModel @Inject constructor(
                 shoutRepository.ensureFcmToken()
             }
         }
-    }
-
-    fun changeName(name: String) {
-        viewModelScope.launch { nameRepository.setName(name) }
     }
 
     fun onLocationPermissionGranted() = refreshLocation()

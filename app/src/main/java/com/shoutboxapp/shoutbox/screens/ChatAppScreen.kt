@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
@@ -15,6 +16,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Color.Companion.Red
 import androidx.compose.ui.graphics.Color.Companion.White
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -38,6 +41,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shoutboxapp.shoutbox.R
 import com.shoutboxapp.shoutbox.viewmodels.ShoutsViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -47,11 +51,11 @@ import kotlin.math.ceil
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatAppScreen(viewModel: ShoutsViewModel) {
+fun ChatAppScreen(viewModel: ShoutsViewModel, onLogout: () -> Unit) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf("") }
-    var showDialog by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val listState = rememberLazyListState()
@@ -85,6 +89,11 @@ fun ChatAppScreen(viewModel: ShoutsViewModel) {
             TopAppBar(
                 title = { Text("Total Nearby Users : ${uiState.nearbyUsersNum}", color = Color.Green) },
                 colors = TopAppBarDefaults.topAppBarColors(Black),
+                actions = {
+                    TextButton(onClick = { confirmLogout = true }, modifier = Modifier.testTag("LogoutButton")) {
+                        Text(stringResource(R.string.chat_logout), color = Color.White)
+                    }
+                },
             )
         },
         bottomBar = {
@@ -127,23 +136,6 @@ fun ChatAppScreen(viewModel: ShoutsViewModel) {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                Button(onClick = { showDialog = !showDialog }) {
-                    Text("Change My Name")
-                }
-                if (showDialog) {
-                    InputDialog(
-                        title = "Enter Your Name",
-                        onDismiss = { showDialog = false },
-                        onConfirm = {
-                            if (it.length > 3) {
-                                showDialog = false
-                                viewModel.changeName(it)
-                            } else {
-                                Toast.makeText(context, "Name Length needs to be larger than 3 characters", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
-                }
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
@@ -165,6 +157,20 @@ fun ChatAppScreen(viewModel: ShoutsViewModel) {
             }
         }
     )
+
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text(stringResource(R.string.chat_logout_confirm_title)) },
+            text = { Text(stringResource(R.string.chat_logout_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmLogout = false; onLogout() }) { Text(stringResource(R.string.chat_logout)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 }
 
 @Composable

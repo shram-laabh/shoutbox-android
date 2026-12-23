@@ -4,6 +4,8 @@ import com.shoutboxapp.shoutbox.data.FcmTokenRepository
 import com.shoutboxapp.shoutbox.data.auth.DataStoreSessionStore
 import com.shoutboxapp.shoutbox.data.auth.FirebaseAuthIdTokens
 import com.shoutboxapp.shoutbox.data.auth.FirebaseIdTokens
+import com.shoutboxapp.shoutbox.data.auth.FirebasePhoneAuth
+import com.shoutboxapp.shoutbox.data.auth.PhoneAuth
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionStore
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Client
@@ -18,7 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
-/** Login (protocol v2). Nothing asks for [SessionManager] until the app moves to v2 (rest of M3). */
+/** Login: Firebase phone sign-in, then protocol v2 `userAuth` / `tokenAuth` ([SessionManager]). */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AuthBindings {
@@ -28,6 +30,9 @@ abstract class AuthBindings {
 
     @Binds
     abstract fun firebaseIdTokens(impl: FirebaseAuthIdTokens): FirebaseIdTokens
+
+    @Binds
+    abstract fun phoneAuth(impl: FirebasePhoneAuth): PhoneAuth
 }
 
 @Module

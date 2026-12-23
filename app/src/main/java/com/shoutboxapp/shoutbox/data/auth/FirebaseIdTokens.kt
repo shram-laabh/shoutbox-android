@@ -10,6 +10,9 @@ import javax.inject.Singleton
  * the backend checks in `userAuth`. [FirebaseAuthIdTokens] is the real one; tests use a fake.
  */
 interface FirebaseIdTokens {
+    /** Whether someone is signed in with Firebase on this phone (it remembers across launches). */
+    val isSignedIn: Boolean
+
     /**
      * The signed-in user's ID token, or null if nobody is signed in with Firebase.
      * Throws if Firebase can't be reached (worth retrying).
@@ -25,6 +28,8 @@ class FirebaseAuthIdTokens @Inject constructor() : FirebaseIdTokens {
 
     // forceRefresh = false: Firebase reuses the cached token while it's valid (1 hour) and fetches a
     // new one, without SMS, once it isn't. The backend checks expiry itself.
+    override val isSignedIn: Boolean get() = auth.currentUser != null
+
     override suspend fun idToken(): String? =
         auth.currentUser?.getIdToken(false)?.await()?.token
 

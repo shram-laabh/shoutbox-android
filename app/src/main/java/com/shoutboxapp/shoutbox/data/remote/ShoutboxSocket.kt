@@ -54,7 +54,7 @@ class ShoutboxSocket(url: String) : FrameTransport {
     }
 
     /** Retries right away instead of waiting out the backoff (e.g. the network just came back). */
-    fun reconnectNow(): Unit = synchronized(lock) {
+    override fun reconnectNow(): Unit = synchronized(lock) {
         if (!shouldBeConnected) return
         reconnectJob?.cancel()
         retryDelayMs = INITIAL_RETRY_MS

@@ -53,6 +53,8 @@ class V2Client(
 
     fun disconnect() = transport.disconnect()
 
+    fun reconnectNow() = transport.reconnectNow()
+
     /**
      * Sends [request] as [op] and waits for the reply. Never throws for network or server problems:
      * those come back as [V2Result.Failed].
