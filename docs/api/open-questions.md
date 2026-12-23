@@ -66,6 +66,11 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 13. **OPEN: Vote dedup.** In the default channel, can one user vote several times against the same target within 10 minutes? The spec has no voter set. Is the threshold `> 5` (6 votes) or `>= 5`?
 14. **OPEN: Blocked-user feedback.** Is a blocked user told they're muted, and until when (so the client can disable input and show a countdown)? What error does `sendMessage` return when muted?
 15. **OPEN: Spec detail.** Is the vote counter per channel or global? `default_channel_block` lives on the User, so a user's votes from one zone would carry into another.
+19. **OPEN: `channel_vector` holds two different times in one field.** Per channel it stores both the user's **join
+    time** (used to pick the "second-oldest member" as the new creator when the creator leaves) and their **mute
+    expiry** (blocking sets it to now + 30 min; `sendMessage` is rejected while it is in the future). A mute
+    overwrites the join time, so after the mute ends the user looks as if they joined 30 minutes after being muted
+    and drops in the promotion order. Suggested fix: store two values per channel, `joinedAt` and `mutedUntil`.
 
 ## Lower priority
 
