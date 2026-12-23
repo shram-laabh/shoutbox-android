@@ -91,7 +91,7 @@ The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 ser
 - [x] FCM data push → saved to Room (ignored while logged out); Android shows the notification push itself in the
   "Messages" channel with a monochrome icon; tapping it opens the app on the chat
 - [ ] Open the right channel from a notification (needs M4 channels)
-- [ ] Backend BB-13: logout must stop pushes to that phone
+- [ ] Backend BB-13: logout must stop pushes to that phone (fix in backend PR #71, open)
 - [x] Test with two accounts: a message sent while the other phone is in the background shows a notification
 - [x] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM (M3c: `messages` table keyed by
   `messageId`, insert-or-ignore)
