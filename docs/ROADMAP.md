@@ -33,14 +33,13 @@ Make the existing app a safe base before adding features. No backend dependency.
   targetSdk unchanged (separate update).
 - [ ] **Owner action:** update Android Studio to the current version (2022.3 can't sync AGP 9).
 
-## M2: Backend API v2 client (status: ready to start; format in `api/wire-format.md`; backend endpoint `/v2/ws` built in
-shoutbox-backend `wire-format-v2.main`)
-- [ ] Kotlin data classes for every request, response and push (from the agreed wire format)
-- [ ] Socket layer: connect, send request, match response by request id, surface server pushes as a Flow
-- [ ] Error-code mapping to user-facing messages
-- [ ] Unit tests for JSON (de)serialization against the examples in `docs/api/wire-format.md`
+## M2: Backend API v2 client (status: done 2026-12-23; `data/remote/v2/`, not used by the app until M3)
+- [x] Kotlin data classes for every request, response and push (from the agreed wire format)
+- [x] Socket layer: connect, send request, match response by request id, surface server pushes as a Flow
+- [x] Error-code mapping to user-facing messages
+- [x] Unit tests for JSON (de)serialization against the examples in `docs/api/wire-format.md`
 
-## M3: Auth (status: decided, see `api/wire-format.md`; needs the M2 socket layer and the backend's v2 login)
+## M3: Auth (status: ready to start; M2 client and the backend's v2 login, live on `/v2/ws` since 2026-12-23, are done)
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
 - [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
   enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers

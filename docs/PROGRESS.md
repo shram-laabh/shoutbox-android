@@ -5,6 +5,33 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-23: Backend v2 live, M2 v2 client
+PRs: app #51, #52 (M1.5), #53 merged; #54 (BB-10/11 logged), this one (M2). Backend: #67 merged and deployed, #68 open.
+
+**Done**
+- **Backend protocol v2 live** at `wss://shoutboxapp.com/v2/ws` (backend #67): envelope, `userAuth` / `tokenAuth` /
+  `updateFcmToken` / `logout`, `setUsername`, `sendMessage`, `message` push, interim `"nearby"` channel. No locks in
+  v2: `xsync.Map`, atomics and channels (owner requirement, now in the backend's CODING_GUIDELINES.md). Checked from
+  outside: error replies for bad Firebase and access tokens; v1 `/ws` still works.
+- **BB-11** (v2 could keep a closed connection in the hub after login) fixed in backend #68, not merged yet.
+  **BB-10** (v1 Docker DB path missing `?`) logged, open.
+- **M2:** `data/remote/v2/` with payload classes for every message, `V2Client` (request/reply matching by
+  `requestId`, timeout, connection-lost handling, pushes Flow) and error → string mapping. `ShoutboxSocket` now
+  takes its URL; `SocketModule` provides a v1 and a v2 socket. 31 new unit tests (42 in total), all passing. Release
+  build on the emulator still connects to v1 production; the v2 socket is never connected yet.
+
+**Next**
+- Owner: merge backend #68 and app #54; update Android Studio (2022.3 can't open the project since M1.5).
+- M3: phone + OTP screens, `userAuth` / `tokenAuth`, token storage, username screen, switch the app to v2.
+
+**Notes**
+- Backend `go.mod` now says go 1.24 (xsync v4 needs it); that made `go test`'s vet stricter, so one v1 line in
+  `validator/validator.go` was fixed.
+- Backend's v1 tests need the local Docker dev server on :8080 and fail if it is restarting (it live-reloads on
+  file changes).
+
+---
+
 ## 2026-12-20 – 12-22: Login decided, wire format, wss:// live
 PRs: #40 (M1 merged; it also carried #42 FCM token retry and #43 backend bug list), #47, #48, #49, this one.
 Backend: shoutbox-backend #65.

@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">Shoutbox</string>
+
+    <!-- Errors from the server (protocol v2), see data/remote/v2/V2ErrorMessages.kt -->
+    <string name="error_not_connected">You\'re offline. Check your connection and try again.</string>
+    <string name="error_connection_lost">The connection dropped. Try again.</string>
+    <string name="error_timeout">The server didn\'t answer. Try again.</string>
+    <string name="error_server">Something went wrong on our side. Try again in a moment.</string>
+    <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="error_firebase_token_invalid">We couldn\'t verify your phone number. Please sign in again.</string>
+    <string name="error_session_expired">Your session has expired. Please sign in again.</string>
+    <string name="error_username_required">Choose a username before sending messages.</string>
+    <string name="error_username_taken">That username is taken. Try another one.</string>
+    <string name="error_username_invalid">Usernames are 4–20 characters: letters, digits and _.</string>
+    <string name="error_username_already_set">You already have a username, and it can\'t be changed.</string>
+    <string name="error_not_in_channel">You\'re not in this channel.</string>
 </resources>

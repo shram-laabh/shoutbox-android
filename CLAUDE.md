@@ -25,17 +25,23 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M1)
+## Current architecture (after M2)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI. `di/DatabaseModule` provides `AppDatabase` + DAOs;
+  `di/SocketModule` provides the v1 `ShoutboxSocket`, the v2 one (qualifier `@V2Socket`) and `V2Client`;
   everything else uses `@Inject constructor`.
 - `MainActivity` (`@AndroidEntryPoint`) gets activity-scoped `ShoutsViewModel` / `NameViewModel` via
   `by viewModels()`. It asks for location permission once, forwards network-available and onResume events
   to `ShoutsViewModel`, and hosts the NavHost: `launch` → `name` → `chat` (`Routes`).
 - Data layer (`data/`):
-  - `remote/ShoutboxSocket`: Java-WebSocket client, `BuildConfig.WS_URL`, exponential backoff, exposes
-    `isConnected` / `incoming`.
+  - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
+    backoff, exposes `isConnected` / `incoming`. v1 uses `BuildConfig.WS_URL`, v2 `BuildConfig.WS_V2_URL`.
   - `remote/Protocol`: kotlinx.serialization types for the **v1** protocol (`type: token|chat`,
-    responses keyed by `typeofresponse`). M2 replaces this.
+    responses keyed by `typeofresponse`). Still what the app runs on; M3 moves the app to v2 and removes it.
+  - `remote/v2/` (**protocol v2**, `docs/api/wire-format.md`; built in M2, not used by the app until M3):
+    `V2Messages` (payload classes, `Operations` = request type + reply type, `ErrorCode`, `V2Error`, `V2Result`),
+    `V2Wire` (envelope JSON), `V2Client` (`call(op, request)` sends with a fresh `requestId` and returns the
+    matching reply, or Timeout / ConnectionLost / NotConnected / Server error; `pushes` Flow for `message`),
+    `V2ErrorMessages` (error → string resource, `isRetryable`).
   - `ShoutRepository`: fetches the FCM token itself (`ensureFcmToken`, retried with backoff and a per-attempt
     timeout via `data/Retry.kt`; re-triggered on network-available/resume), registers on every (re)connect
     once FCM token + location are known, refuses to send shouts before that (`SendResult.NOT_REGISTERED`), parses
@@ -45,7 +51,9 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data → Room; notification payload → system notification.
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
-- Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time). `AppMainUiTest` (instrumented) is old and needs a backend.
+- Tests (JVM): `data/remote/ProtocolTest.kt`, `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time),
+  `data/remote/v2/` (`V2WireTest`: every example in wire-format.md; `V2ClientTest`: fake transport;
+  `V2ErrorMessagesTest`). `AppMainUiTest` (instrumented) is old and needs a backend.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
 Room and Hilt (no kapt). AGP 9 compiles Kotlin itself ("built-in Kotlin"): the app module does not apply
