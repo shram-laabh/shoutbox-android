@@ -8,9 +8,8 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.shoutboxapp.shoutbox.data.ChatRepository
 import com.shoutboxapp.shoutbox.data.FcmTokenRepository
-import com.shoutboxapp.shoutbox.data.local.NotificationDao
-import com.shoutboxapp.shoutbox.data.local.NotificationEntity
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -19,7 +18,7 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class PushNotificationService : FirebaseMessagingService() {
-    @Inject lateinit var messageDao: NotificationDao
+    @Inject lateinit var chatRepository: ChatRepository
     @Inject lateinit var fcmTokens: FcmTokenRepository
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -27,10 +26,11 @@ class PushNotificationService : FirebaseMessagingService() {
         // Handle FCM notification
         Log.d("FCM_svc", "Got Message")
         val notification = remoteMessage.notification
+        // The data part carries the message itself (wire-format.md); saving it by messageId means a
+        // message that also arrives over the WebSocket isn't shown twice.
         if (remoteMessage.data.isNotEmpty()) {
-            val data = remoteMessage.data
-            saveDataToRoom(data["user"], data["body"], data["distance"])
-            Log.d("PushNotf", "${data["nearbyusers"]}")
+            // Firebase calls onMessageReceived on a background thread, so blocking here briefly is fine.
+            runBlocking { chatRepository.saveFromFcm(remoteMessage.data) }
         }
         if (notification != null) {
             Log.d("FCM_svc", "Message Notification Body: ${notification.title} ${notification.body}")
@@ -38,17 +38,6 @@ class PushNotificationService : FirebaseMessagingService() {
         }
     }
 
-    // Firebase calls onMessageReceived on a background thread, so blocking here briefly is fine.
-    private fun saveDataToRoom(title: String?, body: String?, distance: String?) {
-        if (title == null || body == null) return
-        val entity = NotificationEntity(
-            title = title,
-            message = body,
-            timestamp = System.currentTimeMillis(),
-            distance = distance?.toDoubleOrNull() ?: 0.0,
-        )
-        runBlocking { messageDao.insert(entity) }
-    }
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         Log.d("FCM_svc", "On New Token")

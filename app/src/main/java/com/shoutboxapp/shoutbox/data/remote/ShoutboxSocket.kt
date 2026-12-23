@@ -23,7 +23,7 @@ private const val MAX_RETRY_MS = 30_000L
 
 /**
  * The WebSocket connection to the backend. It only moves text in and out; it doesn't know
- * what the messages mean (that's [com.shoutboxapp.shoutbox.data.ShoutRepository]).
+ * what the messages mean (that's [com.shoutboxapp.shoutbox.data.remote.v2.V2Client]).
  *
  * After [connect], it stays connected. If the connection drops, it retries after 1s, 2s, 4s
  * and so on, up to 30s between attempts, until [disconnect] is called.

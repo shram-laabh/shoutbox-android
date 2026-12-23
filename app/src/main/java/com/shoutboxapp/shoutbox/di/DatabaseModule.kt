@@ -2,8 +2,7 @@ package com.shoutboxapp.shoutbox.di
 
 import android.content.Context
 import com.shoutboxapp.shoutbox.data.local.AppDatabase
-import com.shoutboxapp.shoutbox.data.local.NameDao
-import com.shoutboxapp.shoutbox.data.local.NotificationDao
+import com.shoutboxapp.shoutbox.data.local.MessageDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,8 +22,5 @@ object DatabaseModule {
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase = AppDatabase.build(context)
 
     @Provides
-    fun provideNotificationDao(db: AppDatabase): NotificationDao = db.notificationDao()
-
-    @Provides
-    fun provideNameDao(db: AppDatabase): NameDao = db.nameDao()
+    fun provideMessageDao(db: AppDatabase): MessageDao = db.messageDao()
 }

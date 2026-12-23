@@ -49,6 +49,11 @@
     <string name="username_confirm_no">Go back</string>
 
     <!-- Chat -->
+    <string name="chat_title">Nearby</string>
+    <string name="chat_connecting">Connecting…</string>
+    <string name="chat_hint">Shout something…</string>
+    <string name="chat_send">Shout</string>
+    <string name="chat_you">%1$s (you)</string>
     <string name="chat_logout">Log out</string>
     <string name="chat_logout_confirm_title">Log out?</string>
     <string name="chat_logout_confirm_body">To sign in again you\'ll need your phone number and a new SMS code.</string>

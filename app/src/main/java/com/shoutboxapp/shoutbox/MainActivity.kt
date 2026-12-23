@@ -28,7 +28,6 @@ import com.shoutboxapp.shoutbox.screens.LoginScreen
 import com.shoutboxapp.shoutbox.screens.UsernameScreen
 import com.shoutboxapp.shoutbox.ui.theme.ShoutboxTheme
 import com.shoutboxapp.shoutbox.viewmodels.SessionViewModel
-import com.shoutboxapp.shoutbox.viewmodels.ShoutsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -52,7 +51,6 @@ class MainActivity : ComponentActivity() {
 
     // `by viewModels()` keeps the same ViewModel across rotations.
     private val sessionViewModel: SessionViewModel by viewModels()
-    private val shoutsViewModel: ShoutsViewModel by viewModels()
 
     @Inject lateinit var locationProvider: LocationProvider
 
@@ -66,7 +64,6 @@ class MainActivity : ComponentActivity() {
         if (locationGranted) {
             Toast.makeText(this, "Location permission granted", Toast.LENGTH_SHORT).show()
             sessionViewModel.onLocationPermissionGranted()
-            shoutsViewModel.onLocationPermissionGranted()
         } else {
             Toast.makeText(this, "Location Permission Denied", Toast.LENGTH_SHORT).show()
         }
@@ -84,7 +81,6 @@ class MainActivity : ComponentActivity() {
         networkMonitor.isConnected.observe(this) { isConnected ->
             if (isConnected) {
                 sessionViewModel.onNetworkAvailable()
-                shoutsViewModel.onNetworkAvailable()
             } else {
                 Toast.makeText(this, "Connecting back to Internet", Toast.LENGTH_SHORT).show()
             }
@@ -102,9 +98,7 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.LAUNCH) { LaunchScreen() }
                         composable(Routes.LOGIN) { LoginScreen() }
                         composable(Routes.USERNAME) { UsernameScreen() }
-                        composable(Routes.CHAT) {
-                            ChatAppScreen(viewModel = shoutsViewModel, onLogout = sessionViewModel::logout)
-                        }
+                        composable(Routes.CHAT) { ChatAppScreen(onLogout = sessionViewModel::logout) }
                     }
                 }
             }
@@ -131,7 +125,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         sessionViewModel.onAppResumed()
-        shoutsViewModel.onAppResumed()
     }
 
     private fun requestPermissions() {

@@ -39,9 +39,9 @@ Make the existing app a safe base before adding features. No backend dependency.
 - [x] Error-code mapping to user-facing messages
 - [x] Unit tests for JSON (de)serialization against the examples in `docs/api/wire-format.md`
 
-## M3: Auth (status: in progress; 3 PRs: **M3a** login session ✔ · **M3b** phone/OTP/username screens ✔ · **M3c** chat on v2, v1 removed)
+## M3: Auth + app on v2 (status: done 2026-12-24; PRs #58 M3a login session, #59 M3b screens, M3c chat on v2 + v1 removed)
 Login is by **mobile number + OTP via Firebase Phone Auth** (decided 2026-12-20; replaces the earlier Google Sign-In plan).
-Since M3b the app requires the v2 login; the chat itself still runs on v1 (under the v2 username) until M3c.
+The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 server endpoint stays up for old installs).
 - [x] **Owner action:** in Firebase, enable Phone sign-in + Blaze plan, add SHA-1/SHA-256 fingerprints (debug + release keystore),
   enable Play Integrity API (Cloud project `shoutbox-ba578`), set the SMS region policy to allow India only, add test phone numbers
 - [x] **Required before login ships:** backend serves encrypted WebSockets (BB-9: Caddy on `shoutboxapp.com`, backend
@@ -60,8 +60,9 @@ Since M3b the app requires the v2 login; the chat itself still runs on v1 (under
 - [x] *(M3b)* Username screen after first login (`setUsername`): 4–20 letters/digits/`_`, "can't be changed later" warning,
   handle `USERNAME_TAKEN` / `USERNAME_INVALID`
 - [x] *(M3b)* Replace old name screen with the phone + OTP + username flow
-- [ ] *(M3c)* Chat over v2 (`sendMessage`, `message` push, dedupe by `messageId`); remove v1 (`Protocol`, v1 socket,
-  `ShoutRepository` v1 parts), `NameRepository`, `LegacyDataImporter` and `name_table` (Room migration)
+- [x] *(M3c)* Chat over v2 (`sendMessage`, `message` push, dedupe by `messageId`); remove v1 (`Protocol`, v1 socket,
+  `ShoutRepository`), `NameRepository`, `LegacyDataImporter`; Room v4 replaces `notification_table` / `name_table`
+  with `messages` (old v1 messages are dropped)
 
 ## M4: Zones & channels (status: blocked: open-questions 6–11)
 - [ ] Show current zone name in the top bar
@@ -86,7 +87,8 @@ Since M3b the app requires the v2 login; the chat itself still runs on v1 (under
 
 ## M7: Notifications & polish (status: todo)
 - [ ] FCM payload → saved to Room under the right channel → notification opens that channel
-- [ ] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM
+- [x] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM (M3c: `messages` table keyed by
+  `messageId`, insert-or-ignore)
 
 ## M8: Message history (status: later priority; decided in open-questions #3)
 - [ ] Backend keeps the last 24 hours, up to 200 messages per channel; deletes older ones

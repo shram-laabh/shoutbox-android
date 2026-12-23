@@ -46,14 +46,11 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
-            val debugWsUrl = localProps.getProperty("shoutbox.debug.wsUrl") ?: "ws://10.0.2.2:8080/ws"
-            buildConfigField("String", "WS_URL", "\"$debugWsUrl\"")
             val debugWsV2Url = localProps.getProperty("shoutbox.debug.wsV2Url") ?: "ws://10.0.2.2:8080/v2/ws"
             buildConfigField("String", "WS_V2_URL", "\"$debugWsV2Url\"")
         }
         release {
             // Encrypted (TLS) via the Caddy proxy in front of the backend. Don't go back to ws:// (backend-bugs BB-9).
-            buildConfigField("String", "WS_URL", "\"wss://shoutboxapp.com/ws\"")
             buildConfigField("String", "WS_V2_URL", "\"wss://shoutboxapp.com/v2/ws\"")
             ndk {
                 debugSymbolLevel = "FULL" // FULL generates symbols for all C/C++ code
