@@ -6,11 +6,13 @@ history and blocking operations get added here as their open questions are answe
 
 ## Transport
 - **WebSocket only.** No HTTP/REST endpoints.
-- Must be encrypted (`wss://`) before login ships (backend-bugs BB-9).
+- **Endpoint: `wss://shoutboxapp.com/v2/ws`** (backend package `wsv2`). Protocol v1 stays on `/ws` for installed
+  apps; the two don't share users or messages.
+- Encrypted (`wss://`, backend-bugs BB-9, fixed). Debug builds: `ws://10.0.2.2:8080/v2/ws` against a local backend.
 - One JSON object per WebSocket text frame.
 - Field names are camelCase. Receivers **ignore unknown fields**, so either side can add fields without breaking the other.
 - Times are Unix epoch **milliseconds** (number). Coordinates are numbers (`lat`, `lng`).
-- **Proposed:** IDs (`userId`, `channelId`, `messageId`, …) are JSON **strings**, even if numeric in the database.
+- IDs (`userId`, `channelId`, `messageId`, …) are JSON **strings**, even if numeric in the database.
 
 ## Envelope
 Three kinds of message.
@@ -43,7 +45,8 @@ Three kinds of message.
 - Requests **never** carry `userId` or `accessToken` (except the two auth requests). The server keeps its data keyed by
   `userId` as designed, but takes the `userId` from the connection's verified login, never from a message.
 - Before login, only `userAuth` and `tokenAuth` are accepted; anything else gets `NOT_AUTHENTICATED`.
-- **Suggested:** the server closes a connection that hasn't logged in within 30 seconds.
+- The server closes a connection that hasn't logged in within 30 seconds.
+- **One connection per user:** logging in on a new connection closes the user's older one.
 
 ## Login operations
 
@@ -68,6 +71,7 @@ that number or creates one (own `userId`), issues an access token, stores it (me
   "zoneName": "Connaught Place"
 }}
 ```
+- **Until zones exist (M4), `zoneId` and `zoneName` are `null`.**
 - `username` is `null` for a new user, who must then choose one with [`setUsername`](#setusername).
 - Errors: `FIREBASE_TOKEN_INVALID` (bad, expired or wrong-project Firebase token), `BAD_REQUEST`.
 
@@ -131,9 +135,14 @@ Sent once, after the first login, when the login reply had `"username": null`.
 - Rules: 4–20 characters, letters `A–Z a–z`, digits and `_`. Stored as typed; **uniqueness ignores case**.
 - **Permanent:** there is no rename operation. A second `setUsername` gets `USERNAME_ALREADY_SET`.
 - Errors: `USERNAME_TAKEN`, `USERNAME_INVALID`, `USERNAME_ALREADY_SET`.
-- **Suggested:** until a username is set, other requests (e.g. `sendMessage`) get `USERNAME_REQUIRED`.
+- Until a username is set, `sendMessage` gets `USERNAME_REQUIRED`.
 
 ## Messages
+
+### Channels until M4: `"nearby"`
+Zones and channels aren't built yet (open-questions 6–11). Until then there is **one channel, `"nearby"`**: a
+message reaches every v2 user within **5 km** of the sender's location at their last `userAuth` / `tokenAuth`, like
+protocol v1. Any other `channelId` gets `NOT_IN_CHANNEL`. Real channels replace this in M4.
 
 ### `sendMessage`
 ```json
@@ -153,11 +162,12 @@ Sent once, after the first login, when the login reply had `"username": null`.
 ```
 - `messageId` and `timestamp` are assigned by the server; the app shows its own message with them so it sorts
   correctly and can be replied to. `recipients` (spec P1) is optional.
-- Errors: `NOT_IN_CHANNEL`; mute/block errors are defined with open-questions #14.
+- Text: 1–1000 characters after trimming spaces, else `BAD_REQUEST`.
+- Errors: `NOT_IN_CHANNEL`, `USERNAME_REQUIRED`; mute/block errors are defined with open-questions #14.
 
 ### `message` (push)
-Sent to every member of the channel. **Proposed:** also to the sender, so all devices see the same copy; the app
-matches it to its own message by `messageId` and doesn't show it twice.
+Sent to every member of the channel, **including the sender**; the app matches the sender's copy to its own message
+by `messageId` and doesn't show it twice. The sender's `sendMessage.ok` is always sent before that copy.
 ```json
 {"type": "message", "payload": {
   "messageId": "m981",
@@ -171,7 +181,9 @@ matches it to its own message by `messageId` and doesn't show it twice.
 ```
 - `timestamp` is server time; the app sorts by it, never by the phone's clock.
 - No `distance` (zones replace the old distance radius).
-- The FCM data payload for the same message should carry the same fields, so the app can drop duplicates by `messageId`.
+- **FCM push** to users who aren't connected: a data message with the same fields as strings (`type: "message"`,
+  `messageId`, `channelId`, `senderId`, `senderUsername`, `text`, `timestamp`, and `replyOf` only when set), plus a
+  separate notification (title = sender's username, body = text). The app drops duplicates by `messageId`.
 
 ### History (later priority)
 Planned, not built yet (open-questions #3): the server keeps the last 24 hours, up to 200 messages per channel, and the
@@ -186,7 +198,7 @@ when it is scheduled.
 | `ALREADY_AUTHENTICATED` | `userAuth` / `tokenAuth` on a connection that is already logged in |
 | `FIREBASE_TOKEN_INVALID` | `userAuth` with a Firebase ID token that fails verification |
 | `TOKEN_INVALID` | `tokenAuth` with an unknown, expired or revoked access token |
-| `USERNAME_REQUIRED` | (Suggested) a request that needs a username before one is set |
+| `USERNAME_REQUIRED` | `sendMessage` before a username is set |
 | `USERNAME_TAKEN` | `setUsername` with a name someone else has (ignoring case) |
 | `USERNAME_INVALID` | `setUsername` with a name that breaks the rules |
 | `USERNAME_ALREADY_SET` | `setUsername` when the user already has one |
