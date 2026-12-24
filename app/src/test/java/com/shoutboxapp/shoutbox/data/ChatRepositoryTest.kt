@@ -90,7 +90,7 @@ class ChatRepositoryTest {
         val repository = newRepository()
         transport.receive(push("m1"))
         assertEquals(
-            listOf(ChatMessage("m1", "ravi", "hi", 100, isMine = false)),
+            listOf(ChatMessage("m1", "77", "ravi", "hi", 100, isMine = false)),
             repository.messages(CHANNEL).first(),
         )
     }
@@ -120,7 +120,7 @@ class ChatRepositoryTest {
         transport.receive(push("m9", sender = "1234", name = "asha", text = "hello", time = 500))
 
         assertEquals(
-            listOf(ChatMessage("m9", "asha", "hello", 500, isMine = true)),
+            listOf(ChatMessage("m9", "1234", "asha", "hello", 500, isMine = true)),
             repository.messages(CHANNEL).first(),
         )
     }

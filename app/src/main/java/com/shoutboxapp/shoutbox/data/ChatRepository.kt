@@ -139,6 +139,7 @@ fun messageFromFcmData(data: Map<String, String>): MessageEntity? {
 
 private fun MessageEntity.toChatMessage(myUserId: String?) = ChatMessage(
     messageId = messageId,
+    senderId = senderId,
     username = senderUsername,
     text = text,
     timestamp = timestamp,

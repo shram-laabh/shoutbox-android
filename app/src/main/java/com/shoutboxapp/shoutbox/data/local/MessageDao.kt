@@ -14,8 +14,15 @@ interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(message: MessageEntity)
 
-    /** The newest [limit] messages of [channelId], newest first. Emits again whenever they change. */
-    @Query("SELECT * FROM messages WHERE channelId = :channelId ORDER BY timestamp DESC, messageId DESC LIMIT :limit")
+    /**
+     * The newest [limit] messages of [channelId], newest first, without those of users I blocked
+     * ([BlockedUserDao]). Emits again whenever they change, also when someone is blocked or unblocked.
+     */
+    @Query(
+        "SELECT * FROM messages WHERE channelId = :channelId " +
+            "AND senderId NOT IN (SELECT userId FROM blocked_users) " +
+            "ORDER BY timestamp DESC, messageId DESC LIMIT :limit",
+    )
     fun latest(channelId: String, limit: Int): Flow<List<MessageEntity>>
 
     /** Keeps only the newest [keep] messages (all channels together). */

@@ -85,8 +85,8 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [ ] Reply to a message (long-press → reply); send `replyOf`
 - [ ] Show the parent message quoted above a reply (parent not received → decide on a snippet, open-questions #3)
 
-## M6: Blocking & moderation (status: todo; open-questions 12–15, 19, 23 decided 2026-12-24)
-- [ ] **M6a (app)** Personal block, app-only: block from a message or the members list, hide their messages
+## M6: Blocking & moderation (status: in progress, M6a done 2026-12-24; open-questions 12–15, 19, 23 decided 2026-12-24)
+- [x] **M6a (app)** Personal block, app-only: block from a message or the members list, hide their messages
   everywhere, Settings → Blocked users to unblock (#12)
 - [ ] **M6b (backend + contract)** Specify mute, unmute, vote and remove in `api/wire-format.md`; backend: creator
   mute/unmute, default-channel vote (one per voter, same zone, 5 votes in 10 min, per zone), `mutedUntil` separate

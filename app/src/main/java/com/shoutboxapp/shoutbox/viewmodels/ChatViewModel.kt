@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shoutboxapp.shoutbox.data.BlockRepository
 import com.shoutboxapp.shoutbox.data.ChannelAccess
 import com.shoutboxapp.shoutbox.data.ChannelRepository
 import com.shoutboxapp.shoutbox.data.ChatRepository
@@ -40,6 +41,7 @@ class ChatViewModel @Inject constructor(
     private val chat: ChatRepository,
     private val channels: ChannelRepository,
     private val session: SessionManager,
+    private val blocks: BlockRepository,
 ) : ViewModel() {
 
     val channelId: String = checkNotNull(savedState[CHANNEL_ID]) { "No channelId in the route" }
@@ -92,6 +94,10 @@ class ChatViewModel @Inject constructor(
     /** The members dialog, or null when it's closed. */
     val members: StateFlow<MembersState?> = _members.asStateFlow()
 
+    /** Users I blocked: marked in the members list (their messages are already left out of [state]). */
+    val blockedIds: StateFlow<Set<String>> =
+        blocks.blockedIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     private val _closed = MutableStateFlow(false)
     /** True once the channel was deleted from here: the screen goes back to the list. */
     val closed: StateFlow<Boolean> = _closed.asStateFlow()
@@ -135,6 +141,15 @@ class ChatViewModel @Inject constructor(
                 is V2Result.Failed -> MembersState(error = result.error.messageRes())
             }
         }
+    }
+
+    /** Personal block (app-only): hides [username]'s messages from me everywhere. */
+    fun block(userId: String, username: String) {
+        viewModelScope.launch { blocks.block(userId, username) }
+    }
+
+    fun unblock(userId: String) {
+        viewModelScope.launch { blocks.unblock(userId) }
     }
 
     fun hideMembers() {

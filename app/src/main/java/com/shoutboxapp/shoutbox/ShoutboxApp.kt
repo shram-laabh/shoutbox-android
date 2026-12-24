@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.shoutboxapp.shoutbox.data.BlockRepository
 import com.shoutboxapp.shoutbox.data.ChannelRepository
 import com.shoutboxapp.shoutbox.data.ChatRepository
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
@@ -20,6 +21,9 @@ class ShoutboxApp : Application() {
 
     // Same for channels: it fetches the zone's channel list on every login and follows channel pushes.
     @Inject lateinit var channelRepository: ChannelRepository
+
+    // And the block list: it is cleared on logout even if no screen asked for it.
+    @Inject lateinit var blockRepository: BlockRepository
 
     @Inject lateinit var session: SessionManager
 

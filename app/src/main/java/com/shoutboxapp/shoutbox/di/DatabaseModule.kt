@@ -2,6 +2,7 @@ package com.shoutboxapp.shoutbox.di
 
 import android.content.Context
 import com.shoutboxapp.shoutbox.data.local.AppDatabase
+import com.shoutboxapp.shoutbox.data.local.BlockedUserDao
 import com.shoutboxapp.shoutbox.data.local.ChannelDao
 import com.shoutboxapp.shoutbox.data.local.MessageDao
 import dagger.Module
@@ -27,4 +28,7 @@ object DatabaseModule {
 
     @Provides
     fun provideChannelDao(db: AppDatabase): ChannelDao = db.channelDao()
+
+    @Provides
+    fun provideBlockedUserDao(db: AppDatabase): BlockedUserDao = db.blockedUserDao()
 }

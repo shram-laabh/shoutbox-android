@@ -121,4 +121,16 @@
     <string name="chat_members_default">%1$d people are in this area. Names are shown only in custom channels.</string>
     <string name="chat_members_creator">creator</string>
     <string name="chat_close">Close</string>
+    <!-- Personal block (M6a) -->
+    <string name="block">Block</string>
+    <string name="block_user">Block %1$s</string>
+    <string name="block_title">Block %1$s?</string>
+    <string name="block_body">You won\'t see their messages in any channel or area. They won\'t be told. You can unblock them under Blocked users.</string>
+    <string name="message_options">Message options</string>
+    <string name="chat_members_blocked">blocked</string>
+    <string name="channels_menu">More options</string>
+    <string name="blocked_title">Blocked users</string>
+    <string name="blocked_explain">You don\'t see messages from these people. The list is kept on this phone only and is cleared when you log out.</string>
+    <string name="blocked_none">You haven\'t blocked anyone.</string>
+    <string name="blocked_unblock">Unblock</string>
 </resources>
