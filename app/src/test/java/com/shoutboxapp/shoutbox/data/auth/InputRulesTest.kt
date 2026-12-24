@@ -47,4 +47,18 @@ class InputRulesTest {
         assertFalse("dash", isValidUsername("chai-wala"))
         assertFalse("non-ASCII letter", isValidUsername("chäiwala"))
     }
+
+    @Test
+    fun `channel name rules from wire-format`() {
+        assertTrue(isValidChannelName("Cricket tonight"))
+        assertTrue(isValidChannelName("Tom & Jerry's"))
+        assertTrue(isValidChannelName("a.b-c_d"))
+        assertTrue("spaces at the ends don't count", isValidChannelName("  Chai  "))
+        assertTrue("30 characters", isValidChannelName("a".repeat(30)))
+        assertFalse("too short after trimming", isValidChannelName("  ab  "))
+        assertFalse("31 characters", isValidChannelName("a".repeat(31)))
+        assertFalse("not English letters", isValidChannelName("चाय पानी"))
+        assertFalse("other symbols", isValidChannelName("Chai!"))
+        assertFalse("emoji", isValidChannelName("Chai ☕"))
+    }
 }

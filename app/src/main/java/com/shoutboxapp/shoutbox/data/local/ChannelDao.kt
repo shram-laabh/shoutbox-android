@@ -55,6 +55,10 @@ interface ChannelDao {
     @Query("UPDATE channels SET notifications = :on WHERE channelId = :channelId")
     suspend fun setNotifications(channelId: String, on: Boolean)
 
+    /** Default channels share one switch per user (wire-format.md "setChannelNotifications"). */
+    @Query("UPDATE channels SET notifications = :on WHERE kind = 'default'")
+    suspend fun setDefaultNotifications(on: Boolean)
+
     @Query(
         "UPDATE channels SET isCreator = 1, creatorPromoted = 1, creatorUsername = :username WHERE channelId = :channelId",
     )

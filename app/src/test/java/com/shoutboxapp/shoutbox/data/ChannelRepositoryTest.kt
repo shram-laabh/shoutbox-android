@@ -68,6 +68,9 @@ class ChannelRepositoryTest {
             change(channelId) { it.copy(joined = joined, notifications = joined) }
         override suspend fun setNotifications(channelId: String, on: Boolean) =
             change(channelId) { it.copy(notifications = on) }
+        override suspend fun setDefaultNotifications(on: Boolean) {
+            channels.value = channels.value.mapValues { (_, c) -> if (c.kind == "default") c.copy(notifications = on) else c }
+        }
         override suspend fun becameCreator(channelId: String, username: String?) =
             change(channelId) { it.copy(isCreator = true, creatorPromoted = true, creatorUsername = username) }
         override suspend fun hasMessages(channelId: String) = channelId in withMessages
@@ -111,7 +114,7 @@ class ChannelRepositoryTest {
     private val defaultChannel = channel(DEFAULT, name = null, joined = true, kind = "default")
 
     private suspend fun replyList(vararg channels: String) = reply(
-        1,
+        transport.sent.indexOfLast { it.contains("\"listChannels\"") },
         """{"zone":{"zoneId":"$ZONE","kind":"default","zoneName":null},"channels":[${channels.joinToString(",")}]}""",
     )
 
@@ -209,14 +212,48 @@ class ChannelRepositoryTest {
         val left = async { repository.leave("c1") }
         runCurrent()
         reply(5, "{}")
-        left.await()
+        runCurrent()
         assertFalse(dao.channels.value["c1"]!!.joined)
+        assertEquals("one fewer", 2, dao.channels.value["c1"]!!.memberCount)
+        assertEquals("the list is fetched again (who is creator now)", "listChannels", transport.typeOf(6))
+        replyList(defaultChannel, channel("c1"), channel("c5", name = "Chai", joined = true))
+        left.await()
 
         val deleted = async { repository.delete("c5") }
         runCurrent()
-        reply(6, "{}")
+        reply(7, "{}")
         deleted.await()
         assertEquals(ChannelEntity.REMOVED_DELETED, dao.channels.value["c5"]!!.removed)
+    }
+
+    @Test
+    fun `the last member leaving deletes the channel, without a push to them`() = runTest {
+        val repository = newRepository()
+        runCurrent()
+        val alone = channel("c5", joined = true).replace("\"memberCount\":3", "\"memberCount\":1")
+        replyList(defaultChannel, alone)
+        val left = async { repository.leave("c5") }
+        runCurrent()
+        reply(2, "{}")
+        left.await()
+        assertEquals(ChannelEntity.REMOVED_DELETED, dao.channels.value["c5"]!!.removed)
+        assertEquals("no list fetch needed", 3, transport.sent.size)
+    }
+
+    @Test
+    fun `the default channel's notification switch is one for every area`() = runTest {
+        val repository = newRepository()
+        runCurrent()
+        replyList(defaultChannel, channel("c1", joined = true))
+        dao.upsertChannels(listOf(dao.channels.value[DEFAULT]!!.copy(channelId = "872a1072bffffff.0", zoneId = "872a1072bffffff")))
+
+        val off = async { repository.setNotifications(DEFAULT, false) }
+        runCurrent()
+        reply(2, "{}")
+        off.await()
+        assertFalse(dao.channels.value[DEFAULT]!!.notifications)
+        assertFalse("an earlier area's default channel too", dao.channels.value["872a1072bffffff.0"]!!.notifications)
+        assertTrue("custom channels keep theirs", dao.channels.value["c1"]!!.notifications)
     }
 
     @Test

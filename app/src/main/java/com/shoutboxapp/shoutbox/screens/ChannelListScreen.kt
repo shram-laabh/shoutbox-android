@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,13 +16,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,9 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -43,6 +53,7 @@ import com.shoutboxapp.shoutbox.screenstates.ChannelListState
 import com.shoutboxapp.shoutbox.screenstates.ChannelRow
 import com.shoutboxapp.shoutbox.screenstates.PreviousZone
 import com.shoutboxapp.shoutbox.viewmodels.ChannelListViewModel
+import com.shoutboxapp.shoutbox.viewmodels.CreateChannelState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,13 +66,80 @@ fun ChannelListScreen(
     viewModel: ChannelListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ChannelListContent(state, onOpenChannel, onLogout)
+    val create by viewModel.create.collectAsStateWithLifecycle()
+    val created by viewModel.created.collectAsStateWithLifecycle()
+
+    created?.let { channelId ->
+        LaunchedEffect(channelId) {
+            viewModel.onCreatedOpened()
+            onOpenChannel(channelId)
+        }
+    }
+
+    ChannelListContent(state, onOpenChannel, onLogout, onNewChannel = viewModel::openCreate)
+
+    create?.let { dialog ->
+        CreateChannelDialog(
+            dialog,
+            onNameChange = viewModel::onNameChange,
+            onCreate = viewModel::submitCreate,
+            onCancel = viewModel::cancelCreate,
+        )
+    }
+}
+
+@Composable
+private fun CreateChannelDialog(
+    state: CreateChannelState,
+    onNameChange: (String) -> Unit,
+    onCreate: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.channels_new)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = state.name,
+                    onValueChange = onNameChange,
+                    label = { Text(stringResource(R.string.channels_new_label)) },
+                    singleLine = true,
+                    enabled = !state.busy,
+                    isError = state.error != null,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onCreate() }),
+                    modifier = Modifier.fillMaxWidth().testTag("ChannelNameField"),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    state.error?.let { stringResource(it) } ?: stringResource(R.string.channels_new_rules),
+                    fontSize = 13.sp,
+                    color = if (state.error != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onCreate, enabled = state.canSubmit, modifier = Modifier.testTag("CreateChannelButton")) {
+                Text(stringResource(R.string.channels_new_create))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = !state.busy) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 /** The screen itself, without the ViewModel, so it can be previewed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChannelListContent(state: ChannelListState, onOpenChannel: (String) -> Unit, onLogout: () -> Unit) {
+fun ChannelListContent(
+    state: ChannelListState,
+    onOpenChannel: (String) -> Unit,
+    onLogout: () -> Unit,
+    onNewChannel: () -> Unit = {},
+) {
     var confirmLogout by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.testTag("ChannelListScreen"),
@@ -82,6 +160,15 @@ fun ChannelListContent(state: ChannelListState, onOpenChannel: (String) -> Unit,
                 },
                 colors = TopAppBarDefaults.topAppBarColors(Color.Black),
                 actions = {
+                    if (state.hasZone && state.isConnected) {
+                        IconButton(onClick = onNewChannel, modifier = Modifier.testTag("NewChannelButton")) {
+                            Icon(
+                                painterResource(R.drawable.ic_add),
+                                contentDescription = stringResource(R.string.channels_new),
+                                tint = Color.White,
+                            )
+                        }
+                    }
                     TextButton(onClick = { confirmLogout = true }, modifier = Modifier.testTag("LogoutButton")) {
                         Text(stringResource(R.string.chat_logout), color = Color.White)
                     }
@@ -151,6 +238,8 @@ private fun ChannelRowItem(row: ChannelRow, onClick: () -> Unit, earlierSeenAt: 
     val title = if (row.isDefault) row.name ?: stringResource(R.string.chat_title) else row.name.orEmpty()
     val details = buildList {
         when {
+            // Once a channel is gone, who ran it no longer matters.
+            row.removed != null -> Unit
             row.isDefault && earlierSeenAt != null -> add(
                 if (earlierSeenAt > 0) {
                     stringResource(R.string.channels_earlier_area_seen, formatDay(earlierSeenAt))
@@ -163,7 +252,7 @@ private fun ChannelRowItem(row: ChannelRow, onClick: () -> Unit, earlierSeenAt: 
             row.isCreator -> add(stringResource(R.string.channels_you_created))
             row.creatorUsername != null -> add(stringResource(R.string.channels_created_by, row.creatorUsername))
         }
-        if (!row.isDefault && row.joined && !row.isCreator) add(stringResource(R.string.channels_joined))
+        if (!row.isDefault && row.joined && !row.isCreator && row.removed == null) add(stringResource(R.string.channels_joined))
         when (row.removed) {
             null -> Unit
             ChannelEntity.REMOVED_DELETED -> add(stringResource(R.string.channels_deleted))

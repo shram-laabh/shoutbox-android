@@ -5,6 +5,35 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (later still): M4f, channel actions
+Branch `m4f-channel-actions` (made from `m4e-channel-screens`, as #67 wasn't merged yet).
+
+**Done**
+- Channel list: "+" opens "New channel" (name rules checked as typed, same as the server's; server errors such as a
+  taken name shown under the field); the new channel opens.
+- Channel chat: Join button for channels not joined; ⋮ menu with Members (names for custom channels, a count for the
+  default channel), Notifications switch (for the default channel one switch for all areas), Leave (with a note when
+  the creator leaves or the last member leaves), Delete (creator only). Leave and Delete ask first.
+- `ChannelRepository`: after leaving, the list is fetched again (to learn the new creator); the last member leaving
+  marks the channel deleted (the server sends no `channelRemoved` to them); the default-channel switch updates every
+  stored default channel.
+- **End-to-end on production, two emulators:** `test_9999` created "M4f test" → it appeared on `test_9991` live
+  (`channelCreated`); `test_9991` joined and sent a message → `test_9999` got it and saw 2 members live
+  (`memberJoined`); members list showed both with the creator; the creator left → `test_9991` became creator
+  (Delete appeared, `creatorChanged`); notifications switched off; `test_9991` deleted it → `test_9999`'s open chat
+  showed "This channel was deleted." with the message still readable.
+- Unit tests: 104, all passing (channel name rules, last member leaving, default-channel switch).
+
+**Next**
+- M4g: a notification opens its channel; two-emulator test of notifications per channel (on/off).
+
+**Notes**
+- Not checked on devices yet: that a channel with notifications off really gets no FCM push (server side is covered
+  by its tests); M4g's notification test will cover it.
+- Test helper used: `uiautomator dump` + tap by text (scratchpad script), so taps don't depend on screen coordinates.
+
+---
+
 ## 2026-12-24 (late night): M4e, channel list and per-channel chat
 Branch `m4e-channel-screens`. Merged today: #66 (M4d).
 
