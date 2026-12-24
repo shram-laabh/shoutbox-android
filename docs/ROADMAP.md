@@ -64,7 +64,7 @@ The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 ser
   `ShoutRepository`), `NameRepository`, `LegacyDataImporter`; Room v4 replaces `notification_table` / `name_table`
   with `messages` (old v1 messages are dropped)
 
-## M4: Zones & channels (status: done 2026-12-24, opening a channel from a real notification waits for the backend deploy; open-questions 6–11 decided 2026-12-24)
+## M4: Zones & channels (status: done 2026-12-24; open-questions 6–11 decided 2026-12-24)
 One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [x] **M4a** Wire format for zones and channels (`api/wire-format.md`)
 - [x] **M4b (backend)** Zones: H3 resolution 7 + defined zones table, zone at login (with the ~100 m border rule),
@@ -78,8 +78,8 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
   updates); per-channel chat screen; old zones and removed channels read-only
 - [x] **M4f (app)** Create channel (name rules, errors), join / leave, delete (creator only), members list
   (custom channels; a count for the default channel), notification switch per channel
-- [x] **M4g (app)** Notification tap opens that channel (M7); end-to-end test on two emulators (backend: the
-  notification push carries `channelId`/`channelName`, branch `notification-channel-id.main`)
+- [x] **M4g (app)** Notification tap opens that channel (M7); end-to-end test on two emulators (backend PR #74,
+  deployed 2026-12-24: the notification push carries `channelId`/`channelName`)
 
 ## M5: Replies (status: todo; needs M2 + M4)
 - [ ] Reply to a message (long-press → reply); send `replyOf`
@@ -91,7 +91,7 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [ ] Muted state: disable input and show time remaining
 - [ ] (If wanted) personal block: hide a user's messages locally
 
-## M7: Notifications & polish (status: done 2026-12-24; the real tap test waits for the backend deploy)
+## M7: Notifications & polish (status: done and tested 2026-12-24)
 - [x] Close the connection while the app is in the background, so the server sends FCM pushes (an open connection got
   the messages silently, without a notification)
 - [x] FCM data push → saved to Room (ignored while logged out); Android shows the notification push itself in the

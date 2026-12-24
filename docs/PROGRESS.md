@@ -26,11 +26,10 @@ Branch `m4g-open-channel-from-notification`; backend branch `notification-channe
   (process alive) → opens, Back goes to the list (repeated 3×); app force-stopped (cold start) → opens after login.
 - Notifications off for a custom channel → no notification arrived for a message there; the default channel (still
   on) → notification "test_9991 / Nearby check" arrived. So the server's per-channel switch works.
-- A real tap on production still opens the list: production's notification push has no channel yet. Recheck once
-  the backend branch is deployed.
+- After backend PR #74 deployed: tapping a real notification with the app in the background and the channel list on
+  screen opens that channel, for a custom channel ("M4g test") and for Nearby.
 
 **Next**
-- Merge and deploy the backend branch, then tap a real notification (custom channel and Nearby).
 - M4 is done: next the blocking questions (open-questions #12–15, #19), as agreed.
 
 **Notes**
