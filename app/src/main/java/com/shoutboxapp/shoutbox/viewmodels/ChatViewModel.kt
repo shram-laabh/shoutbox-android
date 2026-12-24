@@ -44,6 +44,9 @@ class ChatViewModel @Inject constructor(
 
     val channelId: String = checkNotNull(savedState[CHANNEL_ID]) { "No channelId in the route" }
 
+    /** The name from a notification, shown until the channel is stored. */
+    private val nameFromRoute: String? = savedState[CHANNEL_NAME]
+
     private val isDefault = zoneOfDefaultChannel(channelId) != null
 
     private val sending = MutableStateFlow(false)
@@ -54,14 +57,16 @@ class ChatViewModel @Inject constructor(
     /** For a default channel, its zone (for the name); none for a custom channel. */
     private val defaultZone = zoneOfDefaultChannel(channelId)?.let(channels::zone) ?: flowOf(null)
 
-    private val header = combine(channels.channel(channelId), defaultZone, session.zone) { channel, zone, current ->
+    private val header = combine(
+        channels.channel(channelId), defaultZone, session.zone, channels.listedZone,
+    ) { channel, zone, current, listed ->
         ChatState(
             isDefaultChannel = isDefault,
             // The current zone's name comes with the login, before the zones table has it.
             name = if (isDefault) zone?.name ?: current?.zoneName?.takeIf { current.defaultChannelId == channelId }
-            else channel?.name,
+            else channel?.name ?: nameFromRoute,
             memberCount = channel?.memberCount?.takeIf { channel.kind == ChannelInfo.KIND_CUSTOM || it > 0 },
-            access = channelAccess(channelId, channel, current),
+            access = channelAccess(channelId, channel, current, listLoaded = listed == current?.zoneId),
             joined = isDefault || channel?.joined == true,
             isCreator = channel?.isCreator == true,
             // The default channel's switch starts on (wire-format: one switch per user, default on).
@@ -158,5 +163,8 @@ class ChatViewModel @Inject constructor(
     companion object {
         /** The navigation argument with the channel's id (see Routes.channel). */
         const val CHANNEL_ID = "channelId"
+
+        /** Optional navigation argument: the channel's name, from a notification. */
+        const val CHANNEL_NAME = "channelName"
     }
 }

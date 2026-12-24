@@ -5,6 +5,40 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (evening): M4g, notification tap opens its channel
+Branch `m4g-open-channel-from-notification`; backend branch `notification-channel-id.main`.
+
+**Done**
+- Backend: the notification push (the one Android shows) had no data, so a tap couldn't know the channel. It now
+  carries `channelId` and `channelName`, nothing else (`pushnotif.tapData`, with a test). The data push is unchanged.
+- App: a tap starts MainActivity (or re-enters it: `singleTop`) with those extras. `SessionViewModel.openChannel` holds
+  the request until the user is signed in, then `FollowNotificationTaps` opens the channel over the channel list, so
+  Back goes to the list. Not again after a rotation.
+- Channel not stored yet (tap right after start, list not loaded): the title comes from `channelName` in the route,
+  and the chat shows "Connecting…" instead of "gone" until the zone's list has arrived (`ChannelRepository.listedZone`,
+  `channelAccess(…, listLoaded)`).
+- `PushNotificationService` saves only pushes with `type: message` (the notification push's data has no type).
+- Test tags exposed as resource ids for UI Automator.
+- 105 unit tests pass; debug and release builds, androidTest compile.
+
+**Tested on production, two emulators**
+- Opening with the tap's extras: app in the background → the channel opens with its messages; app closed with Back
+  (process alive) → opens, Back goes to the list (repeated 3×); app force-stopped (cold start) → opens after login.
+- Notifications off for a custom channel → no notification arrived for a message there; the default channel (still
+  on) → notification "test_9991 / Nearby check" arrived. So the server's per-channel switch works.
+- A real tap on production still opens the list: production's notification push has no channel yet. Recheck once
+  the backend branch is deployed.
+
+**Next**
+- Merge and deploy the backend branch, then tap a real notification (custom channel and Nearby).
+- M4 is done: next the blocking questions (open-questions #12–15, #19), as agreed.
+
+**Notes**
+- Earlier "tap did nothing" on the second phone was my test script typing into a Google sign-in screen after the
+  app had closed; not reproduced in the app.
+
+---
+
 ## 2026-12-24 (later still): M4f, channel actions
 Branch `m4f-channel-actions` (made from `m4e-channel-screens`, as #67 wasn't merged yet).
 

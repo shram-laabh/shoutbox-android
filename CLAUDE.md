@@ -25,7 +25,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M4f, 2026-12-24: protocol v2 with zones and channels, channel screens)
+## Current architecture (after M4g, 2026-12-24: protocol v2 with zones and channels, channel screens)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
@@ -36,9 +36,12 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   auth interfaces; everything else uses `@Inject constructor`.
 - `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (session
   state, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
-  (`Routes`: `launch`, `login`, `username`, `channels`, `channel/{channelId}`). `FollowSession` navigates whenever the
+  (`Routes`: `launch`, `login`, `username`, `channels`, `channel/{channelId}?channelName=…`). `FollowSession` navigates whenever the
   session state changes (signed out → login, no username → username, else channels) and clears the back stack; an
-  open channel counts as part of `channels`. Each screen gets its own ViewModel with `hiltViewModel()`
+  open channel counts as part of `channels`. A tapped notification starts (or, `singleTop`, re-enters) MainActivity
+  with `channelId`/`channelName` extras → `SessionViewModel.openChannel` → `FollowNotificationTaps` opens that channel
+  over the list once signed in; the name in the route is the title until the channel is stored. Test tags are exposed
+  as resource ids (`testTagsAsResourceId`) for UI Automator. Each screen gets its own ViewModel with `hiltViewModel()`
   (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
   route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog),
   `ChatAppScreen` (one channel; Join button, ⋮ menu: members, notifications, leave, delete; read-only notice from
@@ -73,7 +76,8 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
   out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
-  the manifest); the app doesn't build notifications.
+  the manifest); the app doesn't build notifications. Its data (`channelId`, `channelName`, no `type`) comes back as
+  the tap's intent extras.
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,

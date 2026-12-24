@@ -26,14 +26,20 @@ enum class ChannelAccess {
 
 /**
  * Decides [ChannelAccess] for [channelId]. [channel] is the stored row (null if the app hasn't listed it yet),
- * [currentZone] the zone of this login.
+ * [currentZone] the zone of this login, [listLoaded] whether that zone's channel list has arrived (until then a
+ * missing channel may still be listed, e.g. one opened from a notification right after start).
  */
-fun channelAccess(channelId: String, channel: ChannelEntity?, currentZone: Zone?): ChannelAccess {
+fun channelAccess(
+    channelId: String,
+    channel: ChannelEntity?,
+    currentZone: Zone?,
+    listLoaded: Boolean = true,
+): ChannelAccess {
     if (currentZone == null) return ChannelAccess.UNKNOWN_ZONE
     // The current zone's default channel always works, even before the list arrived.
     if (channelId == currentZone.defaultChannelId) return ChannelAccess.CAN_SEND
     if (zoneOfDefaultChannel(channelId) != null) return ChannelAccess.OLD_ZONE
-    if (channel == null) return ChannelAccess.GONE
+    if (channel == null) return if (listLoaded) ChannelAccess.GONE else ChannelAccess.UNKNOWN_ZONE
     return when {
         channel.zoneId != currentZone.zoneId -> ChannelAccess.OLD_ZONE
         channel.removed == ChannelEntity.REMOVED_DELETED -> ChannelAccess.DELETED

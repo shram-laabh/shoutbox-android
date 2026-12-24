@@ -27,7 +27,8 @@ class PushNotificationService : FirebaseMessagingService() {
     @Inject lateinit var fcmTokens: FcmTokenRepository
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-        if (remoteMessage.data.isNotEmpty()) {
+        // The notification push's data (channelId, channelName: for a tap) has no "type" and isn't a message.
+        if (remoteMessage.data["type"] == "message") {
             // Firebase calls this on a background thread, so blocking here briefly is fine.
             runBlocking { chatRepository.saveFromFcm(remoteMessage.data) }
         }

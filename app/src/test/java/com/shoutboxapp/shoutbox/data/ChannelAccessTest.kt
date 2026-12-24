@@ -31,6 +31,13 @@ class ChannelAccessTest {
     }
 
     @Test
+    fun `a channel not stored yet is only gone once the list has arrived`() {
+        assertEquals("opened from a notification at start", ChannelAccess.UNKNOWN_ZONE,
+            channelAccess("c5", null, here, listLoaded = false))
+        assertEquals(ChannelAccess.GONE, channelAccess("c5", null, here, listLoaded = true))
+    }
+
+    @Test
     fun `before login nothing can be sent`() =
         assertEquals(ChannelAccess.UNKNOWN_ZONE, channelAccess(here.defaultChannelId, null, null))
 }

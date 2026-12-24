@@ -1,6 +1,7 @@
 package com.shoutboxapp.shoutbox
 
 import android.Manifest
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,7 +16,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -42,10 +46,12 @@ object Routes {
     const val USERNAME = "username"
     const val CHANNELS = "channels"
 
-    /** One channel's chat; the argument is [ChatViewModel.CHANNEL_ID]. */
-    const val CHANNEL = "channel/{${ChatViewModel.CHANNEL_ID}}"
+    /** One channel's chat; the arguments are [ChatViewModel.CHANNEL_ID] and, optionally, [ChatViewModel.CHANNEL_NAME]. */
+    const val CHANNEL = "channel/{${ChatViewModel.CHANNEL_ID}}?${ChatViewModel.CHANNEL_NAME}={${ChatViewModel.CHANNEL_NAME}}"
 
-    fun channel(channelId: String) = "channel/${Uri.encode(channelId)}"
+    /** [name] is shown until the channel is stored (a channel opened from a notification before the list arrived). */
+    fun channel(channelId: String, name: String? = null): String =
+        "channel/${Uri.encode(channelId)}" + (name?.let { "?${ChatViewModel.CHANNEL_NAME}=${Uri.encode(it)}" } ?: "")
 
     /** The screen for [state]: signed out → login, no username yet → username, else the channel list. */
     fun forSession(state: SessionState): String? = when (state) {
@@ -60,6 +66,7 @@ object Routes {
 }
 
 /** `@AndroidEntryPoint` lets Hilt supply the ViewModels and the injected fields below. */
+@OptIn(ExperimentalComposeUiApi::class)
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
@@ -89,6 +96,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && !locationProvider.hasPermission()) {
             requestPermissions()
         }
+        // Started by tapping a notification (not again after a rotation: the channel is already open).
+        if (savedInstanceState == null) openChannelFrom(intent)
 
         networkMonitor = NetworkMonitor(this)
         lifecycle.addObserver(networkMonitor)
@@ -103,11 +112,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             ShoutboxTheme {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    // Test tags become resource ids, so UI Automator (and adb's uiautomator dump) can find elements.
+                    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
                     FollowSession(navController)
+                    FollowNotificationTaps(navController)
                     NavHost(navController, startDestination = Routes.LAUNCH) {
                         composable(Routes.LAUNCH) { LaunchScreen() }
                         composable(Routes.LOGIN) { LoginScreen() }
@@ -120,7 +131,14 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(
                             Routes.CHANNEL,
-                            arguments = listOf(navArgument(ChatViewModel.CHANNEL_ID) { type = NavType.StringType }),
+                            arguments = listOf(
+                                navArgument(ChatViewModel.CHANNEL_ID) { type = NavType.StringType },
+                                navArgument(ChatViewModel.CHANNEL_NAME) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
                         ) {
                             ChatAppScreen(onBack = { navController.popBackStack() })
                         }
@@ -128,6 +146,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Opens the channel of a tapped notification once the user is in. Over whatever is open, with the channel list
+     * under it, so Back goes to the list.
+     */
+    @Composable
+    private fun FollowNotificationTaps(navController: NavHostController) {
+        val session by sessionViewModel.state.collectAsStateWithLifecycle()
+        val request by sessionViewModel.openChannel.collectAsStateWithLifecycle()
+        LaunchedEffect(session, request) {
+            val open = request ?: return@LaunchedEffect
+            if (Routes.forSession(session) != Routes.CHANNELS) return@LaunchedEffect // not in yet (or no username)
+            navController.navigate(Routes.channel(open.channelId, open.name)) {
+                popUpTo(Routes.CHANNELS) // drops an open channel; the list stays under the new one
+            }
+            sessionViewModel.onChannelOpened()
+        }
+    }
+
+    /** The app is already running and a notification was tapped (singleTop: this activity gets the intent). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openChannelFrom(intent)
+    }
+
+    private fun openChannelFrom(intent: Intent?) {
+        val extras = intent?.extras ?: return
+        sessionViewModel.onNotificationTapped(extras.getString("channelId"), extras.getString("channelName"))
     }
 
     /**

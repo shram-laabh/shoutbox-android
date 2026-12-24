@@ -24,7 +24,9 @@ import com.shoutboxapp.shoutbox.data.remote.v2.Zone
 import com.shoutboxapp.shoutbox.data.remote.v2.zoneOfDefaultChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -62,6 +64,11 @@ class ChannelRepository(
 
     fun channel(channelId: String): Flow<ChannelEntity?> = dao.channelFlow(channelId)
 
+    private val _listedZone = MutableStateFlow<String?>(null)
+    /** The zone whose channel list was last stored in this run; until it is the current zone, a channel missing from
+     * Room may just not be listed yet. */
+    val listedZone: StateFlow<String?> = _listedZone.asStateFlow()
+
     fun zone(zoneId: String): Flow<ZoneEntity?> = dao.zone(zoneId)
 
     /** Channels (any zone) with stored messages. */
@@ -76,7 +83,12 @@ class ChannelRepository(
         }
         scope.launch { client.pushes.collect(::onPush) }
         scope.launch {
-            session.state.collect { if (it == SessionState.SignedOut) dao.deleteAll() }
+            session.state.collect {
+                if (it == SessionState.SignedOut) {
+                    _listedZone.value = null
+                    dao.deleteAll()
+                }
+            }
         }
     }
 
@@ -91,6 +103,7 @@ class ChannelRepository(
                 ZoneEntity(zone.zoneId, zone.kind, zone.zoneName, lastSeenAt = clock()),
                 result.value.channels.map { it.toEntity(zone.zoneId) },
             )
+            _listedZone.value = zone.zoneId
         } else {
             log("listChannels failed: $result")
         }
