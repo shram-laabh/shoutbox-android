@@ -44,10 +44,24 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 
 ## Needed before M3 (Channels)
 
-6. **OPEN (TBD 1): Location.** Location is only sent at auth. When the user moves to another zone:
-   - is there an `updateLocation` call?
-   - is the client told its new `hexGroupID`?
-   - what happens to its joined custom channels in the old zone?
+6. **DECIDED (2026-12-24): Location and moving to another zone.** (Also settles the spec's TBD 1: no coordinates in
+   `createChannel`, `sendMessage` or `joinChannel`.)
+   - **No background location.** The app can't read the location while it's closed without the "Allow all the time"
+     permission, which Google Play rarely accepts for a chat app. So the server knows the location from the last time
+     the app was opened, and notifications keep coming from that zone until the app is opened somewhere else.
+   - **No `updateLocation` call. The zone is fixed while the app is open.** The location is sent only at login
+     (`userAuth`/`tokenAuth`). The app reads it when it comes to the screen and sends that same location on every
+     reconnect until it goes to the background, so walking across a border or a network drop doesn't change the zone.
+   - **The login reply carries the user's current zone** (and, with M4, its default channel and channel list).
+   - **Moving to a new zone** (seen at the next login): the server removes the user from the old zone's custom
+     channels, so their notifications stop. If the user created one of them, the next-oldest member becomes its
+     creator (as when a creator leaves). The app shows "You're in a new area", and the old zones' channels stay
+     **readable but not sendable**: sending only in the current zone.
+   - **Old messages stay on the phone** with no time limit, under one overall cap on stored messages (all zones and
+     channels together): past the cap the oldest are deleted. The cap is 1,000 today; proposed 10,000 for M4 (at
+     most ~10 MB).
+   - **Border drift:** the server keeps the user in their previous zone if the new position is within ~100 m of it,
+     so GPS drift at a border doesn't flip zones (and drop custom channels) at every login.
 7. **OPEN: `list channel(token, H3ID)` input.** Should the client compute H3 indexes? That means bundling the H3 library with native code. Simpler for the client: send lat/lng, or let the server use the user's known zone. Should the default channel (`hexGroup.0`) be included in the list?
 8. **OPEN: Server-initiated channel events.** Does the server push events for:
    - channel expired (4h inactivity)?
