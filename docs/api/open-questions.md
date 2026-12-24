@@ -107,7 +107,16 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
     - **Notifications per channel, chosen by the user in settings** (default channel and each custom channel), on by
       default. The choice is stored **on the server**, so it doesn't send those pushes at all (instead of the phone
       receiving and hiding them). Which other events cause a notification: #16.
-11. **OPEN: Create-channel limits.** What is the error when the creator already has 2 channels, or when the zone has no free IDs (256 max)? Are there limits on channel name length or characters?
+11. **DECIDED (2026-12-24): Create-channel limits and names.**
+    - **Limits:** creator of at most **2** channels at once, however they became creator (created or promoted); at
+      most **256** channels per zone.
+    - **Errors:** `CHANNEL_LIMIT_REACHED` ("You can run up to 2 channels at a time"), `ZONE_FULL` ("This area already
+      has the maximum number of channels"), `CHANNEL_NAME_INVALID`, `CHANNEL_NAME_TAKEN`.
+    - **Names:** 3–30 characters after trimming spaces at the ends; English letters `A–Z a–z`, digits, spaces and
+      `- _ & ' .`; no emoji or line breaks. Unique within a zone, ignoring case. Other scripts (Hindi, Tamil…): later.
+    - **Promotion when a creator leaves:** skips members who already run 2 channels and goes to the next-oldest; if
+      nobody is left, the channel is deleted.
+    - Bad-word filtering of names: part of moderation (#12–15).
 
 ## Needed before M4 (Blocking)
 
