@@ -44,21 +44,79 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 
 ## Needed before M3 (Channels)
 
-6. **OPEN (TBD 1): Location.** Location is only sent at auth. When the user moves to another zone:
-   - is there an `updateLocation` call?
-   - is the client told its new `hexGroupID`?
-   - what happens to its joined custom channels in the old zone?
-7. **OPEN: `list channel(token, H3ID)` input.** Should the client compute H3 indexes? That means bundling the H3 library with native code. Simpler for the client: send lat/lng, or let the server use the user's known zone. Should the default channel (`hexGroup.0`) be included in the list?
-8. **OPEN: Server-initiated channel events.** Does the server push events for:
-   - channel expired (4h inactivity)?
-   - channel deleted by its creator?
-   - you were promoted to creator?
-   - member joined or left (for member counts)?
-
-   Without these the client must poll `list channel`.
-9. **OPEN: Joined channels on reconnect.** After a reconnect or app restart, does the server return the user's current joined channels (from `channel_vector`), or must the client re-join?
-10. **OPEN: Default channel.** Is every user automatically in their zone's default channel?
-11. **OPEN: Create-channel limits.** What is the error when the creator already has 2 channels, or when the zone has no free IDs (256 max)? Are there limits on channel name length or characters?
+6. **DECIDED (2026-12-24): Location and moving to another zone.** (Also settles the spec's TBD 1: no coordinates in
+   `createChannel`, `sendMessage` or `joinChannel`.)
+   - **No background location.** The app can't read the location while it's closed without the "Allow all the time"
+     permission, which Google Play rarely accepts for a chat app. So the server knows the location from the last time
+     the app was opened, and notifications keep coming from that zone until the app is opened somewhere else.
+   - **No `updateLocation` call. The zone is fixed while the app is open.** The location is sent only at login
+     (`userAuth`/`tokenAuth`). The app reads it when it comes to the screen and sends that same location on every
+     reconnect until it goes to the background, so walking across a border or a network drop doesn't change the zone.
+   - **The login reply carries the user's current zone** (and, with M4, its default channel and channel list).
+   - **Moving to a new zone** (seen at the next login): the server removes the user from the old zone's custom
+     channels, so their notifications stop. If the user created one of them, the next-oldest member becomes its
+     creator (as when a creator leaves). The app shows "You're in a new area", and the old zones' channels stay
+     **readable but not sendable**: sending only in the current zone.
+   - **Old messages stay on the phone** with no time limit, under one overall cap on stored messages (all zones and
+     channels together): past the cap the oldest are deleted. The cap is 1,000 today; **10,000** from M4 (accepted; at
+     most ~10 MB).
+   - **Border drift:** the server keeps the user in their previous zone if the new position is within ~100 m of it,
+     so GPS drift at a border doesn't flip zones (and drop custom channels) at every login.
+7. **DECIDED (2026-12-24): Zones, and what `listChannels` sends.**
+   - **The app knows only coordinates.** `listChannels` sends `lat`/`lng`: the location the app logged in with
+     (#6: the zone is fixed while the app is open). The server works out the zone; the app never computes H3.
+   - **A zone is one or more H3 cells.** By default every **H3 resolution 7** cell (~2.8 km across, 5.2 km²) is a
+     zone of its own. The server can also keep **defined zones** for meaningful places (a college building, a concert
+     ground), made of finer cells (resolution 8–11+) in any shape. Each cell belongs to exactly one zone, so defined
+     zones never overlap (the server rejects an overlap); a defined zone takes its area out of the resolution-7 zone
+     around it. Lookup: check the defined zones from the finest resolution down to 8, else the resolution-7 cell.
+     Who defines zones and with what tool: later (start with a hand-filled table on the server).
+     Note: today's "nearby" is a 5 km circle (~78 km²), so a default zone is ~15× smaller.
+   - **When:** the app asks for the list as soon as it's opened. Channels created later in that zone reach the app
+     as a server push, so the list on the phone stays current (part of #8).
+   - **Border rule (#6) and defined zones:** entering a defined zone is immediate; the ~100 m "stay in the previous
+     zone" rule applies only when leaving a zone.
+   - **The default channel is listed first.**
+   - **Zone in replies:** `zoneId`, `kind` (`default` or `defined`) and `zoneName` (defined zones only). The app shows
+     "Nearby" for default zones. Place names for default zones: #22.
+8. **DECIDED (2026-12-24): Channel events and member lists.** Events go over the existing WebSocket, as pushes (no
+   `requestId`), only to users whose app is open; none of them is sent as an FCM notification. No REST for this: a
+   request on the open, logged-in connection costs less than a REST call, and REST can't announce anything (REST may
+   come later for large downloads such as history or images).
+   - **Channel created** → pushed to everyone in the zone, so the channel list stays current (#7).
+   - **Channel expired** (4 h without messages) → pushed to everyone in the zone; the app removes it from the list.
+   - **Channel deleted by its creator** → pushed to everyone in the zone; its members also see "This channel was
+     deleted".
+   - **You became the creator** (the previous creator left) → pushed to the new creator only.
+   - **Members, custom channels:** `channelMembers(channelId)` request returns the full list with usernames (the app
+     asks when a channel or its member list is opened); `memberJoined` / `memberLeft` pushes with the username go to
+     that channel's members whose app is open, so a list on screen stays current. "Left" means leaving the channel
+     (Leave, moving zone (#6), removed), not closing the app. No "online now" status (privacy).
+   - **Members, default channel:** a count only ("38 people nearby"), no names: everyone in the zone is in it, so a
+     name list would show strangers who is near them, and could be very long.
+   - **Channel list** carries member counts, refreshed at each app open.
+9. **DECIDED (2026-12-24): Joined channels survive reconnects.** Membership is kept on the server; closing the app or
+   losing the connection never removes anyone from a channel (only the reasons in #8 do). No re-joining: the channel
+   list the app asks for at each open (#7) marks each channel `joined: true/false`. If the zone changed at that login,
+   the old zone's custom channels are already gone (#6).
+   - Not covered here: messages sent while the connection was dead but the server hadn't noticed yet (e.g. in a lift)
+     are lost: neither delivered nor pushed. Once the server notices, it sends FCM instead, and the app saves those
+     even while open. Fix with history (M8) and `clientMessageId` (#20).
+10. **DECIDED (2026-12-24): Everyone is in their zone's default channel.** Joined automatically at login in a zone;
+    it can't be left.
+    - **Notifications per channel, chosen by the user in settings** (default channel and each custom channel), on by
+      default. The choice is stored **on the server**, so it doesn't send those pushes at all (instead of the phone
+      receiving and hiding them). Which other events cause a notification: #16.
+11. **DECIDED (2026-12-24): Create-channel limits and names.**
+    - **Limits:** creator of at most **2** channels at once, however they became creator (created or promoted); at
+      most **256** channels per zone.
+    - **Errors:** `CHANNEL_LIMIT_REACHED` ("You can run up to 2 channels at a time"), `ZONE_FULL` ("This area already
+      has the maximum number of channels"), `CHANNEL_NAME_INVALID`, `CHANNEL_NAME_TAKEN`.
+    - **Names:** 3–30 characters after trimming spaces at the ends; English letters `A–Z a–z`, digits, spaces and
+      `- _ & ' .`; no emoji or line breaks. Unique within a zone, ignoring case. Other scripts (Hindi, Tamil…): later.
+    - **Promotion when a creator leaves:** skips members who already run 2 channels and goes to the next-oldest; if
+      nobody is left, the channel is deleted.
+    - Bad-word filtering of names: part of moderation (#12–15).
 
 ## Needed before M4 (Blocking)
 
@@ -71,6 +129,21 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
     expiry** (blocking sets it to now + 30 min; `sendMessage` is rejected while it is in the future). A mute
     overwrites the join time, so after the mute ends the user looks as if they joined 30 minutes after being muted
     and drops in the promotion order. Suggested fix: store two values per channel, `joinedAt` and `mutedUntil`.
+
+21. **OPEN (from #7, 2026-12-24): Indoor GPS and small defined zones.** Inside buildings the phone's position can be
+    off by 30–100 m, so a building drawn tightly at resolution 11 (~57 m cells) would miss people standing in it.
+    Suggestion: define zones with a margin of one ring of cells around the place. To decide when zones get defined.
+22. **OPEN (from #7, 2026-12-24): Place names for default zones** (show "Connaught Place" instead of "Nearby").
+    The server would look up a name once per resolution-7 cell (reverse geocoding) and remember it. Notes so far:
+    - Only cells where users actually are need a name: likely a few thousand, each looked up once.
+    - **Google Geocoding API:** 10,000 free requests a month, then paid per 1,000. At that volume, about free. To
+      check before choosing: the current rate, and Google's terms on storing results (they limit keeping Google
+      content, which matters for a name kept per cell) and on showing it without a Google map.
+    - **OpenStreetMap Nominatim (public server):** free, but at most 1 request/s and it discourages app traffic;
+      fine for a one-off lookup per cell from the server, with a cache. OSM data may be stored, with attribution
+      ("© OpenStreetMap contributors"). Paid OSM-based providers (LocationIQ, OpenCage, Stadia Maps…) or our own
+      Nominatim if it grows.
+    - The name of a ~2.8 km hexagon is a guess (the nearest locality); it can be wrong near borders.
 
 ## Lower priority
 
