@@ -19,8 +19,12 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
    to 200 messages per channel** and deletes older ones; the app asks for messages since its newest one when it opens
    or joins a channel. **Later priority:** until then the app shows only messages received while connected or by FCM
    push (as today). Rejected: having the oldest channel member's phone supply history (often offline, can be faked,
-   inconsistent between phones, and it would pass through the server anyway). Still open, decide with M5: should a
-   reply push carry a short parent snippet for parents the app never received?
+   inconsistent between phones, and it would pass through the server anyway).
+   **DECIDED (2026-12-24): reply quotes come from the server.** Every reply carries `replyTo` (the original's id,
+   sender and first 100 characters), which the server copies from the message it keeps, so a quote can't be faked
+   and shows even when the phone never received the original. So M8 (the server keeping messages) comes before M5.
+   Rejected: quoting only what's on the phone (often missing), and the sender's app sending the quote (could
+   misquote). History is `channelHistory` in [wire-format.md](wire-format.md#history).
 4. **DECIDED: Auth details.** Full details: [wire-format.md](wire-format.md#login-operations).
    - **(2026-12-20) Mobile number + OTP**, not Google/email sign-in, via **Firebase Phone Auth**: the app sends the
      Firebase ID token in `userAuth`; the backend verifies it with the Firebase Admin SDK and reads the phone number.
