@@ -12,6 +12,7 @@ import com.shoutboxapp.shoutbox.data.remote.v2.UserAuthRequest
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Client
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
+import com.shoutboxapp.shoutbox.data.remote.v2.Zone
 import com.shoutboxapp.shoutbox.data.remote.v2.isRetryable
 import com.shoutboxapp.shoutbox.location.LatLng
 import kotlinx.coroutines.CancellationException
@@ -75,6 +76,9 @@ sealed interface SignInResult {
  *   only if that fails too does it sign out (→ phone number screen).
  * - Network and server trouble is retried with growing waits.
  * - A new FCM token is sent with `updateFcmToken`.
+ * - The zone is fixed while the app is on screen (wire-format.md "Zones"): the first login after [start] takes the
+ *   current location, and every reconnect until the next [start] sends that same location ([loginLocation]), so
+ *   walking across a zone border or a dropped connection doesn't change the zone. [zone] is the login reply's zone.
  *
  * [isReady] says whether the current connection is logged in, i.e. whether other requests
  * (sendMessage, setUsername) can be sent.
@@ -95,6 +99,14 @@ class SessionManager(
     private val _isReady = MutableStateFlow(false)
     /** True once the current connection is logged in; false again when it drops. */
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    private val _zone = MutableStateFlow<Zone?>(null)
+    /** The zone of the last login; null before the first one and after signing out. */
+    val zone: StateFlow<Zone?> = _zone.asStateFlow()
+
+    private val _loginLocation = MutableStateFlow<LatLng?>(null)
+    /** The location sent at login, reused until the app comes back from the background (also for `listChannels`). */
+    val loginLocation: StateFlow<LatLng?> = _loginLocation.asStateFlow()
 
     private val started = MutableStateFlow(false)
     private val signingIn = MutableStateFlow(false)
@@ -123,8 +135,9 @@ class SessionManager(
         }
     }
 
-    /** The app is in use: keep a logged-in connection while someone is signed in. */
+    /** The app is in use: keep a logged-in connection while someone is signed in. The next login reads a fresh location. */
     fun start() {
+        _loginLocation.value = null
         started.value = true
     }
 
@@ -203,9 +216,10 @@ class SessionManager(
         }
     }
 
-    private suspend fun login(loc: LatLng): SignInResult = loginMutex.withLock {
+    private suspend fun login(fresh: LatLng): SignInResult = loginMutex.withLock {
         val current = _state.value
         if (_isReady.value && current is SessionState.SignedIn) return SignInResult.Ok(current)
+        val loc = _loginLocation.value ?: fresh.also { _loginLocation.value = it }
 
         val fcm = fcmToken.value
         session?.let { saved ->
@@ -214,6 +228,7 @@ class SessionManager(
                 is V2Result.Ok -> return loggedIn(
                     saved.copy(userId = result.value.userId, username = result.value.username),
                     fcm,
+                    result.value.zone,
                 )
                 is V2Result.Failed -> {
                     if (result.error.code != ErrorCode.TOKEN_INVALID) return SignInResult.Failed(result.error)
@@ -243,7 +258,7 @@ class SessionManager(
             is V2Result.Ok -> {
                 val reply = result.value
                 val accessToken = reply.accessToken ?: return SignInResult.Failed(V2Error.BadReply)
-                loggedIn(StoredSession(accessToken, reply.userId, reply.username), fcm)
+                loggedIn(StoredSession(accessToken, reply.userId, reply.username), fcm, reply.zone)
             }
             is V2Result.Failed -> {
                 if (result.error.code == ErrorCode.FIREBASE_TOKEN_INVALID) signOutLocally()
@@ -252,10 +267,11 @@ class SessionManager(
         }
     }
 
-    private suspend fun loggedIn(saved: StoredSession, fcm: String?): SignInResult.Ok {
+    private suspend fun loggedIn(saved: StoredSession, fcm: String?, zone: Zone?): SignInResult.Ok {
         store.save(saved)
         session = saved
         sentFcmToken = fcm
+        _zone.value = zone
         val signedIn = SessionState.SignedIn(saved.userId, saved.username)
         _state.value = signedIn
         _isReady.value = true
@@ -265,6 +281,8 @@ class SessionManager(
     private suspend fun signOutLocally() {
         session = null
         sentFcmToken = null
+        _zone.value = null
+        _loginLocation.value = null
         store.clear()
         firebase.signOut()
         _isReady.value = false

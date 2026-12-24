@@ -6,7 +6,6 @@ import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.data.local.MessageDao
 import com.shoutboxapp.shoutbox.data.local.MessageEntity
 import com.shoutboxapp.shoutbox.data.remote.v2.MessagePush
-import com.shoutboxapp.shoutbox.data.remote.v2.NEARBY_CHANNEL_ID
 import com.shoutboxapp.shoutbox.data.remote.v2.Operations
 import com.shoutboxapp.shoutbox.data.remote.v2.Push
 import com.shoutboxapp.shoutbox.data.remote.v2.SendMessageReply
@@ -23,9 +22,9 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "ChatRepository"
 
-/** How many messages the chat shows, and how many the phone keeps. */
+/** How many messages a chat shows, and how many the phone keeps (all zones and channels together, open-questions #6). */
 private const val SHOWN = 100
-private const val KEPT = 1000
+private const val KEPT = 10_000
 
 /** wire-format.md, sendMessage: 1–1000 characters after trimming. */
 const val MAX_MESSAGE_LENGTH = 1000
@@ -35,9 +34,8 @@ const val MAX_MESSAGE_LENGTH = 1000
  *
  * Every message is saved to Room under its server `messageId`, and [messages] reads Room, so Room is
  * the single source of truth. A message that arrives more than once (our own copy after
- * `sendMessage.ok`, the same message by WebSocket and FCM) is stored once.
- *
- * Until zones and channels exist (M4) everything is in the "nearby" channel.
+ * `sendMessage.ok`, the same message by WebSocket and FCM) is stored once. Past [KEPT] messages, the
+ * oldest are deleted.
  */
 class ChatRepository(
     private val client: V2Client,
@@ -46,9 +44,9 @@ class ChatRepository(
     scope: CoroutineScope,
     private val log: (String) -> Unit = { Log.w(TAG, it) },
 ) {
-    /** The newest messages of the nearby channel, oldest first. */
-    val messages: Flow<List<ChatMessage>> =
-        combine(dao.latest(NEARBY_CHANNEL_ID, SHOWN), session.state) { rows, state ->
+    /** The newest messages of [channelId], oldest first. */
+    fun messages(channelId: String): Flow<List<ChatMessage>> =
+        combine(dao.latest(channelId, SHOWN), session.state) { rows, state ->
             val myId = (state as? SessionState.SignedIn)?.userId
             rows.asReversed().map { it.toChatMessage(myId) }
         }
@@ -56,9 +54,7 @@ class ChatRepository(
     init {
         scope.launch {
             client.pushes.collect { push ->
-                when (push) {
-                    is Push.Message -> save(push.message.toEntity())
-                }
+                if (push is Push.Message) save(push.message.toEntity())
             }
         }
         // Messages belong to whoever was logged in; the next person on this phone starts empty.
@@ -68,19 +64,19 @@ class ChatRepository(
     }
 
     /**
-     * Sends [text] to the nearby channel. On success the message is saved with the server's id and
-     * time, so it shows up in order right away.
+     * Sends [text] to [channelId]. On success the message is saved with the server's id and time, so it
+     * shows up in order right away.
      */
-    suspend fun send(text: String): V2Result<SendMessageReply> {
+    suspend fun send(channelId: String, text: String): V2Result<SendMessageReply> {
         val me = session.state.value as? SessionState.SignedIn
         if (me == null || !session.isReady.value) return V2Result.Failed(V2Error.NotConnected)
         val trimmed = text.trim()
-        val result = client.call(Operations.sendMessage, SendMessageRequest(NEARBY_CHANNEL_ID, trimmed, replyOf = null))
+        val result = client.call(Operations.sendMessage, SendMessageRequest(channelId, trimmed, replyOf = null))
         if (result is V2Result.Ok) {
             save(
                 MessageEntity(
                     messageId = result.value.messageId,
-                    channelId = NEARBY_CHANNEL_ID,
+                    channelId = channelId,
                     senderId = me.userId,
                     senderUsername = me.username.orEmpty(),
                     text = trimmed,

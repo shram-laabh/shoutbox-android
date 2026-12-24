@@ -84,19 +84,50 @@ class V2WireTest {
         """{"type": "sendMessage", "requestId": "r12", "payload": {"channelId": "c12", "text": "hi", "replyOf": null}}""",
     )
 
+    @Test
+    fun `listChannels request`() = assertEncodes(
+        Operations.listChannels, "r4", ListChannelsRequest(lat = 28.6139, lng = 77.2090),
+        """{"type": "listChannels", "requestId": "r4", "payload": {"lat": 28.6139, "lng": 77.2090}}""",
+    )
+
+    @Test
+    fun `createChannel request`() = assertEncodes(
+        Operations.createChannel, "r5", CreateChannelRequest("Cricket tonight"),
+        """{"type": "createChannel", "requestId": "r5", "payload": {"name": "Cricket tonight"}}""",
+    )
+
+    @Test
+    fun `channel requests by id`() {
+        val id = ChannelRequest("c1043")
+        assertEncodes(Operations.joinChannel, "r6", id,
+            """{"type": "joinChannel", "requestId": "r6", "payload": {"channelId": "c1043"}}""")
+        assertEncodes(Operations.leaveChannel, "r7", id,
+            """{"type": "leaveChannel", "requestId": "r7", "payload": {"channelId": "c1043"}}""")
+        assertEncodes(Operations.deleteChannel, "r8", id,
+            """{"type": "deleteChannel", "requestId": "r8", "payload": {"channelId": "c1043"}}""")
+        assertEncodes(Operations.channelMembers, "r9", id,
+            """{"type": "channelMembers", "requestId": "r9", "payload": {"channelId": "c1043"}}""")
+    }
+
+    @Test
+    fun `setChannelNotifications request`() = assertEncodes(
+        Operations.setChannelNotifications, "r10", SetChannelNotificationsRequest("c1043", enabled = false),
+        """{"type": "setChannelNotifications", "requestId": "r10", "payload": {"channelId": "c1043", "enabled": false}}""",
+    )
+
     // ---- Replies ----
 
     @Test
     fun `userAuth reply`() = assertEquals(
         LoginReply(
             accessToken = "opaque-random-string", accessTokenExpiresAt = 1769000000000, userId = "1234",
-            username = null, zoneId = "8a2a1072b59ffff", zoneName = "Connaught Place",
+            username = null, zone = Zone("872a1072bffffff", Zone.KIND_DEFAULT, zoneName = null),
         ),
         reply(
             Operations.userAuth,
             """{"type": "userAuth.ok", "requestId": "r1", "payload": {
               "accessToken": "opaque-random-string", "accessTokenExpiresAt": 1769000000000, "userId": "1234",
-              "username": null, "zoneId": "8a2a1072b59ffff", "zoneName": "Connaught Place"}}""",
+              "username": null, "zone": {"zoneId": "872a1072bffffff", "kind": "default", "zoneName": null}}}""",
         ),
     )
 
@@ -104,25 +135,33 @@ class V2WireTest {
     fun `tokenAuth reply has no accessToken`() = assertEquals(
         LoginReply(
             accessTokenExpiresAt = 1769000000000, userId = "1234", username = "chaiwala42",
-            zoneId = "8a2a1072b59ffff", zoneName = "Connaught Place",
+            zone = Zone("d7", Zone.KIND_DEFINED, "IIT Delhi Main Building"),
         ),
         reply(
             Operations.tokenAuth,
             """{"type": "tokenAuth.ok", "requestId": "r1", "payload": {
               "accessTokenExpiresAt": 1769000000000, "userId": "1234", "username": "chaiwala42",
-              "zoneId": "8a2a1072b59ffff", "zoneName": "Connaught Place"}}""",
+              "zone": {"zoneId": "d7", "kind": "defined", "zoneName": "IIT Delhi Main Building"}}}""",
         ),
     )
 
     @Test
-    fun `login reply with null zones (until M4) and an unknown extra field`() = assertEquals(
-        LoginReply(accessTokenExpiresAt = 5, userId = "7"),
+    fun `login reply with an unknown extra field`() = assertEquals(
+        LoginReply(accessTokenExpiresAt = 5, userId = "7", zone = Zone("z", "default")),
         reply(
             Operations.tokenAuth,
             """{"type":"tokenAuth.ok","requestId":"r1","payload":{"accessTokenExpiresAt":5,"userId":"7",
-              "username":null,"zoneId":null,"zoneName":null,"addedLater":true}}""",
+              "username":null,"zone":{"zoneId":"z","kind":"default","zoneName":null},"addedLater":true}}""",
         ),
     )
+
+    @Test
+    fun `default channel ids`() {
+        assertEquals("872a1072bffffff.0", Zone("872a1072bffffff", "default").defaultChannelId)
+        assertEquals("d7.0", defaultChannelId("d7"))
+        assertEquals("d7", zoneOfDefaultChannel("d7.0"))
+        assertNull(zoneOfDefaultChannel("c1043"))
+    }
 
     @Test
     fun `empty replies`() {
@@ -143,6 +182,91 @@ class V2WireTest {
             Operations.sendMessage,
             """{"type": "sendMessage.ok", "requestId": "r12", "payload": {
               "messageId": "m981", "timestamp": 1769000000000, "recipients": 3}}""",
+        ),
+    )
+
+    private val channelJson = """{"channelId": "c1043", "kind": "custom", "name": "Cricket tonight", "memberCount": 12,
+      "joined": true, "isCreator": false, "creatorUsername": "chaiwala42", "creatorPromoted": false,
+      "notifications": true, "createdAt": 1769000000000, "lastMessageAt": 1769000500000}"""
+
+    private val channel = ChannelInfo(
+        channelId = "c1043", kind = ChannelInfo.KIND_CUSTOM, name = "Cricket tonight", memberCount = 12, joined = true,
+        isCreator = false, creatorUsername = "chaiwala42", creatorPromoted = false, notifications = true,
+        createdAt = 1769000000000, lastMessageAt = 1769000500000,
+    )
+
+    /** As wire-format describes the default channel: no name, creator or creation time. */
+    private val defaultChannelJson = """{"channelId": "872a1072bffffff.0", "kind": "default", "name": null,
+      "memberCount": 40, "joined": true, "isCreator": false, "creatorUsername": null, "creatorPromoted": false,
+      "notifications": true, "createdAt": null, "lastMessageAt": null}"""
+
+    @Test
+    fun `listChannels reply`() = assertEquals(
+        ListChannelsReply(
+            zone = Zone("872a1072bffffff", Zone.KIND_DEFAULT),
+            channels = listOf(
+                ChannelInfo(
+                    channelId = "872a1072bffffff.0", kind = ChannelInfo.KIND_DEFAULT, memberCount = 40, joined = true,
+                    notifications = true,
+                ),
+                channel,
+            ),
+        ),
+        reply(
+            Operations.listChannels,
+            """{"type": "listChannels.ok", "requestId": "r4", "payload": {
+              "zone": {"zoneId": "872a1072bffffff", "kind": "default", "zoneName": null},
+              "channels": [$defaultChannelJson, $channelJson]}}""",
+        ),
+    )
+
+    @Test
+    fun `createChannel and joinChannel replies`() {
+        assertEquals(
+            ChannelReply(channel),
+            reply(Operations.createChannel, """{"type": "createChannel.ok", "requestId": "r5", "payload": {"channel": $channelJson}}"""),
+        )
+        assertEquals(
+            ChannelReply(channel),
+            reply(Operations.joinChannel, """{"type": "joinChannel.ok", "requestId": "r6", "payload": {"channel": $channelJson}}"""),
+        )
+    }
+
+    @Test
+    fun `leave, delete and notification replies are empty`() {
+        assertEquals(Empty, reply(Operations.leaveChannel, """{"type": "leaveChannel.ok", "requestId": "r7", "payload": {}}"""))
+        assertEquals(Empty, reply(Operations.deleteChannel, """{"type": "deleteChannel.ok", "requestId": "r8", "payload": {}}"""))
+        assertEquals(
+            Empty,
+            reply(Operations.setChannelNotifications, """{"type": "setChannelNotifications.ok", "requestId": "r10", "payload": {}}"""),
+        )
+    }
+
+    @Test
+    fun `channelMembers reply`() = assertEquals(
+        ChannelMembersReply(
+            channelId = "c1043", memberCount = 12,
+            members = listOf(
+                ChannelMember("1234", "chaiwala42", isCreator = true, joinedAt = 1769000000000),
+                ChannelMember("88", "asha_k", isCreator = false, joinedAt = 1769000100000),
+            ),
+        ),
+        reply(
+            Operations.channelMembers,
+            """{"type": "channelMembers.ok", "requestId": "r9", "payload": {
+              "channelId": "c1043", "memberCount": 12, "members": [
+                {"userId": "1234", "username": "chaiwala42", "isCreator": true, "joinedAt": 1769000000000},
+                {"userId": "88", "username": "asha_k", "isCreator": false, "joinedAt": 1769000100000}]}}""",
+        ),
+    )
+
+    @Test
+    fun `channelMembers of the default channel has only the count`() = assertEquals(
+        ChannelMembersReply(channelId = "872a1072bffffff.0", memberCount = 40, members = null),
+        reply(
+            Operations.channelMembers,
+            """{"type":"channelMembers.ok","requestId":"r9","payload":{"channelId":"872a1072bffffff.0",
+              "memberCount":40,"members":null}}""",
         ),
     )
 
@@ -170,6 +294,17 @@ class V2WireTest {
     }
 
     @Test
+    fun `every error code in wire-format is known`() {
+        val codes = listOf(
+            "BAD_REQUEST", "NOT_AUTHENTICATED", "ALREADY_AUTHENTICATED", "FIREBASE_TOKEN_INVALID", "TOKEN_INVALID",
+            "USERNAME_REQUIRED", "USERNAME_TAKEN", "USERNAME_INVALID", "USERNAME_ALREADY_SET", "NOT_IN_CHANNEL",
+            "OUT_OF_ZONE", "CHANNEL_NOT_FOUND", "CHANNEL_NAME_INVALID", "CHANNEL_NAME_TAKEN", "CHANNEL_LIMIT_REACHED",
+            "ZONE_FULL", "NOT_CREATOR", "CANNOT_LEAVE_DEFAULT", "CANNOT_DELETE_DEFAULT", "INTERNAL",
+        )
+        codes.forEach { assertEquals(it, ErrorCode.fromWire(it).name) }
+    }
+
+    @Test
     fun `unknown error codes map to UNKNOWN`() {
         assertEquals(ErrorCode.UNKNOWN, ErrorCode.fromWire("MUTED"))
         assertEquals(ErrorCode.UNKNOWN, ErrorCode.fromWire(null))
@@ -192,6 +327,36 @@ class V2WireTest {
             )!!,
         ),
     )
+
+    private fun push(text: String) = V2Wire.decodePush(V2Wire.decodeFrame(text)!!)
+
+    @Test
+    fun `channel pushes`() {
+        assertEquals(
+            Push.ChannelCreated(channel),
+            push("""{"type": "channelCreated", "payload": {"channel": $channelJson}}"""),
+        )
+        assertEquals(
+            Push.ChannelRemoved(ChannelRemovedPush("c1043", ChannelRemovedPush.REASON_DELETED)),
+            push("""{"type": "channelRemoved", "payload": {"channelId": "c1043", "reason": "deleted"}}"""),
+        )
+        assertEquals(
+            Push.CreatorChanged("c1043"),
+            push("""{"type": "creatorChanged", "payload": {"channelId": "c1043"}}"""),
+        )
+        assertEquals(
+            Push.MemberJoined(MemberPush("c1043", "88", "asha_k", 13)),
+            push("""{"type": "memberJoined", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 13}}"""),
+        )
+        assertEquals(
+            Push.MemberLeft(MemberPush("c1043", "88", "asha_k", 12)),
+            push("""{"type": "memberLeft", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 12}}"""),
+        )
+    }
+
+    @Test
+    fun `a malformed channel push is ignored`() =
+        assertNull(push("""{"type": "channelRemoved", "payload": {"reason": "deleted"}}"""))
 
     @Test
     fun `unknown push types are ignored`() =

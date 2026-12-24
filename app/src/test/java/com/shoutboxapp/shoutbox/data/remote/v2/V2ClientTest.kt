@@ -28,7 +28,7 @@ class V2ClientTest {
         log = { logged += it },
     )
 
-    private val sendHi = SendMessageRequest(channelId = NEARBY_CHANNEL_ID, text = "hi", replyOf = null)
+    private val sendHi = SendMessageRequest(channelId = "873da1012ffffff.0", text = "hi", replyOf = null)
 
     @Test
     fun `reply is matched to its request`() = runTest {
@@ -106,10 +106,10 @@ class V2ClientTest {
         transport.receive("""{"type":"error","requestId":null,"code":"BAD_REQUEST","message":"bad JSON"}""")
         transport.receive("""{"type":"logout.ok","requestId":"r999","payload":{}}""")
         transport.receive(
-            """{"type":"message","payload":{"messageId":"m1","channelId":"nearby","senderId":"1",
+            """{"type":"message","payload":{"messageId":"m1","channelId":"c12","senderId":"1",
               "senderUsername":"asha","text":"hi","replyOf":null,"timestamp":5}}""",
         )
-        assertEquals(Push.Message(MessagePush("m1", "nearby", "1", "asha", "hi", null, 5)), push.await())
+        assertEquals(Push.Message(MessagePush("m1", "c12", "1", "asha", "hi", null, 5)), push.await())
         assertEquals(4, logged.size)
     }
 }

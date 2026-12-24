@@ -43,9 +43,74 @@ data class SendMessageRequest(
     val replyOf: String?,
 )
 
+@Serializable
+data class ListChannelsRequest(val lat: Double, val lng: Double)
+
+@Serializable
+data class CreateChannelRequest(val name: String)
+
+/** `{"channelId": ...}`: the payload of `joinChannel`, `leaveChannel`, `deleteChannel` and `channelMembers`. */
+@Serializable
+data class ChannelRequest(val channelId: String)
+
+@Serializable
+data class SetChannelNotificationsRequest(val channelId: String, val enabled: Boolean)
+
 /** `{}`: the payload of `logout`, and of the `updateFcmToken.ok` / `logout.ok` replies. */
 @Serializable
 data object Empty
+
+// ---- Shared objects ----
+
+/** A zone (wire-format.md "Zones"): a resolution-7 H3 cell ([KIND_DEFAULT]) or a defined place ([KIND_DEFINED]). */
+@Serializable
+data class Zone(
+    val zoneId: String,
+    val kind: String,
+    /** The place's name for a defined zone; null for a default zone (the app shows "Nearby"). */
+    val zoneName: String? = null,
+) {
+    /** This zone's default channel. */
+    val defaultChannelId: String get() = defaultChannelId(zoneId)
+
+    companion object {
+        const val KIND_DEFAULT = "default"
+        const val KIND_DEFINED = "defined"
+    }
+}
+
+/** The channel object (wire-format.md "Channel object"), as seen by this user. */
+@Serializable
+data class ChannelInfo(
+    val channelId: String,
+    /** [KIND_DEFAULT] or [KIND_CUSTOM]. */
+    val kind: String,
+    /** null for the default channel. */
+    val name: String? = null,
+    val memberCount: Int = 0,
+    val joined: Boolean = false,
+    val isCreator: Boolean = false,
+    val creatorUsername: String? = null,
+    /** The creator took over after the previous one left. */
+    val creatorPromoted: Boolean = false,
+    val notifications: Boolean = false,
+    /** null for the default channel. */
+    val createdAt: Long? = null,
+    val lastMessageAt: Long? = null,
+) {
+    companion object {
+        const val KIND_DEFAULT = "default"
+        const val KIND_CUSTOM = "custom"
+    }
+}
+
+@Serializable
+data class ChannelMember(
+    val userId: String,
+    val username: String,
+    val isCreator: Boolean = false,
+    val joinedAt: Long,
+)
 
 // ---- Replies (server → app) ----
 
@@ -57,9 +122,8 @@ data class LoginReply(
     val userId: String,
     /** null until the user has chosen one with `setUsername`. */
     val username: String? = null,
-    /** null until zones exist (M4). */
-    val zoneId: String? = null,
-    val zoneName: String? = null,
+    /** The zone for this connection; it doesn't change until the next login. */
+    val zone: Zone? = null,
 )
 
 @Serializable
@@ -70,6 +134,25 @@ data class SendMessageReply(
     val messageId: String,
     val timestamp: Long,
     val recipients: Int? = null,
+)
+
+@Serializable
+data class ListChannelsReply(
+    val zone: Zone,
+    /** The default channel first, then the custom channels, newest first. */
+    val channels: List<ChannelInfo>,
+)
+
+/** `{"channel": ...}`: `createChannel.ok`, `joinChannel.ok`, and the `channelCreated` push. */
+@Serializable
+data class ChannelReply(val channel: ChannelInfo)
+
+@Serializable
+data class ChannelMembersReply(
+    val channelId: String,
+    val memberCount: Int,
+    /** In the order they joined; null for the default channel (only the count is shared). */
+    val members: List<ChannelMember>? = null,
 )
 
 // ---- Pushes (server → app, no requestId) ----
@@ -87,9 +170,40 @@ data class MessagePush(
     val timestamp: Long,
 )
 
+@Serializable
+data class ChannelRemovedPush(
+    val channelId: String,
+    /** [REASON_DELETED] or [REASON_EXPIRED]. */
+    val reason: String,
+) {
+    companion object {
+        const val REASON_DELETED = "deleted"
+        const val REASON_EXPIRED = "expired"
+    }
+}
+
+/** `{"channelId": ...}`: the `creatorChanged` push (to the new creator only). */
+@Serializable
+data class CreatorChangedPush(val channelId: String)
+
+/** Payload of `memberJoined` and `memberLeft`. */
+@Serializable
+data class MemberPush(
+    val channelId: String,
+    val userId: String,
+    val username: String,
+    /** The member count after the change. */
+    val memberCount: Int,
+)
+
 /** A push from the server that the app understands. Unknown push types are dropped (wire-format: ignore what you don't know). */
 sealed interface Push {
     data class Message(val message: MessagePush) : Push
+    data class ChannelCreated(val channel: ChannelInfo) : Push
+    data class ChannelRemoved(val removed: ChannelRemovedPush) : Push
+    data class CreatorChanged(val channelId: String) : Push
+    data class MemberJoined(val member: MemberPush) : Push
+    data class MemberLeft(val member: MemberPush) : Push
 }
 
 // ---- Operations: which request type goes with which reply ----
@@ -114,10 +228,21 @@ object Operations {
     val logout = Operation("logout", Empty.serializer(), Empty.serializer())
     val setUsername = Operation("setUsername", SetUsernameRequest.serializer(), SetUsernameReply.serializer())
     val sendMessage = Operation("sendMessage", SendMessageRequest.serializer(), SendMessageReply.serializer())
+    val listChannels = Operation("listChannels", ListChannelsRequest.serializer(), ListChannelsReply.serializer())
+    val createChannel = Operation("createChannel", CreateChannelRequest.serializer(), ChannelReply.serializer())
+    val joinChannel = Operation("joinChannel", ChannelRequest.serializer(), ChannelReply.serializer())
+    val leaveChannel = Operation("leaveChannel", ChannelRequest.serializer(), Empty.serializer())
+    val deleteChannel = Operation("deleteChannel", ChannelRequest.serializer(), Empty.serializer())
+    val channelMembers = Operation("channelMembers", ChannelRequest.serializer(), ChannelMembersReply.serializer())
+    val setChannelNotifications =
+        Operation("setChannelNotifications", SetChannelNotificationsRequest.serializer(), Empty.serializer())
 }
 
-/** Channel used until zones and channels exist (M4): everyone within 5 km. */
-const val NEARBY_CHANNEL_ID = "nearby"
+/** The default channel of a zone: `<zoneId>.0` (wire-format.md "Channels"). */
+fun defaultChannelId(zoneId: String): String = "$zoneId.0"
+
+/** The zone of a default channel id, or null if [channelId] isn't one. */
+fun zoneOfDefaultChannel(channelId: String): String? = channelId.removeSuffix(".0").takeIf { it != channelId }
 
 // ---- Errors ----
 
@@ -133,6 +258,15 @@ enum class ErrorCode {
     USERNAME_INVALID,
     USERNAME_ALREADY_SET,
     NOT_IN_CHANNEL,
+    OUT_OF_ZONE,
+    CHANNEL_NOT_FOUND,
+    CHANNEL_NAME_INVALID,
+    CHANNEL_NAME_TAKEN,
+    CHANNEL_LIMIT_REACHED,
+    ZONE_FULL,
+    NOT_CREATOR,
+    CANNOT_LEAVE_DEFAULT,
+    CANNOT_DELETE_DEFAULT,
     INTERNAL,
     UNKNOWN;
 

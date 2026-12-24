@@ -13,10 +13,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Version 4 (M3c, protocol v2) replaces the v1 tables with `messages`. Old v1 messages are dropped:
  * they have no server id and can't be mixed with v2 ones. The display name (`name_table`) went
  * away with the phone login.
+ *
+ * Version 5 (M4d, zones and channels) adds `zones` and `channels`. Messages of the old "nearby"
+ * channel are dropped: they belong to no zone.
  */
-@Database(entities = [MessageEntity::class], version = 4, exportSchema = false)
+@Database(entities = [MessageEntity::class, ZoneEntity::class, ChannelEntity::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+
+    abstract fun channelDao(): ChannelDao
 
     companion object {
         const val FILE_NAME = "notification_database"
@@ -50,9 +55,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Same rule as above: these must match what Room generates for ZoneEntity and ChannelEntity
+        // (Booleans are INTEGER, nullable columns have no NOT NULL, and no DEFAULT values).
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DELETE FROM messages WHERE channelId = 'nearby'")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `zones` (`zoneId` TEXT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT, " +
+                        "`lastSeenAt` INTEGER NOT NULL, PRIMARY KEY(`zoneId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `channels` (`channelId` TEXT NOT NULL, `zoneId` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `name` TEXT, `memberCount` INTEGER NOT NULL, `joined` INTEGER NOT NULL, " +
+                        "`isCreator` INTEGER NOT NULL, `creatorUsername` TEXT, `creatorPromoted` INTEGER NOT NULL, " +
+                        "`notifications` INTEGER NOT NULL, `createdAt` INTEGER, `lastMessageAt` INTEGER, " +
+                        "`removed` TEXT, PRIMARY KEY(`channelId`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_channels_zoneId` ON `channels` (`zoneId`)")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, FILE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

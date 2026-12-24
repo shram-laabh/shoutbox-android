@@ -66,14 +66,14 @@ The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 ser
 
 ## M4: Zones & channels (status: in progress; open-questions 6–11 decided 2026-12-24)
 One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
-- [ ] **M4a** Wire format for zones and channels (`api/wire-format.md`)
-- [ ] **M4b (backend)** Zones: H3 resolution 7 + defined zones table, zone at login (with the ~100 m border rule),
+- [x] **M4a** Wire format for zones and channels (`api/wire-format.md`)
+- [x] **M4b (backend)** Zones: H3 resolution 7 + defined zones table, zone at login (with the ~100 m border rule),
   default channel per zone, `sendMessage` / `message` by channel instead of `"nearby"`
-- [ ] **M4c (backend)** Custom channels: `listChannels`, `createChannel`, `joinChannel`, `leaveChannel` (creator
+- [x] **M4c (backend)** Custom channels: `listChannels`, `createChannel`, `joinChannel`, `leaveChannel` (creator
   promotion), `deleteChannel`, `channelMembers`, `setChannelNotifications`, 4-hour expiry, channel pushes; zone change
   drops the old zone's custom channels; FCM only for channels with notifications on, with `channelName`
-- [ ] **M4d (app)** Data layer: v2 classes for the new operations and pushes; Room: channels and zones tables, messages
-  by `channelId`, cap 1,000 → 10,000; `ChannelRepository`
+- [x] **M4d (app)** Data layer: v2 classes for the new operations and pushes; Room: channels and zones tables, messages
+  by `channelId`, cap 1,000 → 10,000; `ChannelRepository`; chat sends to the zone's default channel until M4e
 - [ ] **M4e (app)** Channel list screen (zone name in the top bar, default channel first, member counts, live
   updates); per-channel chat screen; old zones and removed channels read-only
 - [ ] **M4f (app)** Create channel (name rules, errors), join / leave, delete (creator only), members list

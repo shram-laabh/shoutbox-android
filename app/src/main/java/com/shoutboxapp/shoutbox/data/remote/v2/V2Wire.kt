@@ -41,6 +41,17 @@ object V2Wire {
     /** A push the app understands, or null for unknown or malformed pushes. */
     fun decodePush(frame: Frame): Push? = when (frame.type) {
         "message" -> decode(frame.payload) { Push.Message(json.decodeFromJsonElement(MessagePush.serializer(), it)) }
+        "channelCreated" -> decode(frame.payload) {
+            Push.ChannelCreated(json.decodeFromJsonElement(ChannelReply.serializer(), it).channel)
+        }
+        "channelRemoved" -> decode(frame.payload) {
+            Push.ChannelRemoved(json.decodeFromJsonElement(ChannelRemovedPush.serializer(), it))
+        }
+        "creatorChanged" -> decode(frame.payload) {
+            Push.CreatorChanged(json.decodeFromJsonElement(CreatorChangedPush.serializer(), it).channelId)
+        }
+        "memberJoined" -> decode(frame.payload) { Push.MemberJoined(json.decodeFromJsonElement(MemberPush.serializer(), it)) }
+        "memberLeft" -> decode(frame.payload) { Push.MemberLeft(json.decodeFromJsonElement(MemberPush.serializer(), it)) }
         else -> null
     }
 

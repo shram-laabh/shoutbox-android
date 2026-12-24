@@ -5,6 +5,33 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (night): M4d, channels data layer (app)
+Branch `m4d-channels-data`. Merged today: #65 (M4a wire format), backend #72 (M4b zones), backend #73 (M4c channels).
+
+**Done**
+- `wire-format.md`: what M4c settled (`creatorPromoted` and promotion beyond the limit, no `channelRemoved` to the user
+  who caused it, default channel `createdAt` null / `lastMessageAt` in memory only, joining one's own default channel,
+  one default-channel notification switch per user).
+- v2 classes for every new request, reply and push, and the 9 new error codes (with messages in `strings.xml`).
+  `LoginReply` carries `zone`; `"nearby"` is gone.
+- `SessionManager` keeps the login reply's `zone`, and sends the same location on every reconnect until the app comes
+  back from the background (`loginLocation`), so the zone is stable while the app is open.
+- Room v5: `zones` and `channels` tables (migration 4→5 drops the old "nearby" messages); message cap 10,000.
+- `ChannelRepository`: `listChannels` on every login; channel pushes update the stored list; create / join / leave /
+  delete / members / notifications. Channels that disappear stay stored as removed if they have messages.
+- The chat screen uses the current zone's default channel, so chat works again: checked on production with the two
+  emulators (release build installed over the v4 database; `test_9991`'s message reached `test_9999`).
+- Unit tests: 92 (were 68), all passing; new `ChannelRepositoryTest`, wire-format examples for zones and channels.
+
+**Next**
+- M4e: channel list screen, per-channel chat, old zones and removed channels read-only.
+
+**Notes**
+- FCM's `channelName` isn't stored yet: notifications already show it (the server builds the title); M4g uses it when
+  a notification opens a channel the app hasn't listed.
+
+---
+
 ## 2026-12-24 (evening): BB-13 fixed on production
 Merged today: #62 (M7 notifications), backend #71 (BB-13).
 
