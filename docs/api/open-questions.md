@@ -95,7 +95,13 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
    - **Members, default channel:** a count only ("38 people nearby"), no names: everyone in the zone is in it, so a
      name list would show strangers who is near them, and could be very long.
    - **Channel list** carries member counts, refreshed at each app open.
-9. **OPEN: Joined channels on reconnect.** After a reconnect or app restart, does the server return the user's current joined channels (from `channel_vector`), or must the client re-join?
+9. **DECIDED (2026-12-24): Joined channels survive reconnects.** Membership is kept on the server; closing the app or
+   losing the connection never removes anyone from a channel (only the reasons in #8 do). No re-joining: the channel
+   list the app asks for at each open (#7) marks each channel `joined: true/false`. If the zone changed at that login,
+   the old zone's custom channels are already gone (#6).
+   - Not covered here: messages sent while the connection was dead but the server hadn't noticed yet (e.g. in a lift)
+     are lost: neither delivered nor pushed. Once the server notices, it sends FCM instead, and the app saves those
+     even while open. Fix with history (M8) and `clientMessageId` (#20).
 10. **OPEN: Default channel.** Is every user automatically in their zone's default channel?
 11. **OPEN: Create-channel limits.** What is the error when the creator already has 2 channels, or when the zone has no free IDs (256 max)? Are there limits on channel name length or characters?
 
