@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.shoutboxapp.shoutbox.data.ChatRepository
 import com.shoutboxapp.shoutbox.data.MAX_MESSAGE_LENGTH
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
+import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
 import com.shoutboxapp.shoutbox.data.remote.v2.messageRes
 import com.shoutboxapp.shoutbox.screenstates.ChatState
@@ -14,7 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -23,16 +28,23 @@ import javax.inject.Inject
 /**
  * State and actions for the chat screen. The connection and login are looked after by
  * [SessionViewModel]; this one only reads and sends messages.
+ *
+ * Until the channel screens (M4e) it shows the default channel of the current zone.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val chat: ChatRepository,
-    session: SessionManager,
+    private val session: SessionManager,
 ) : ViewModel() {
 
     private val sending = MutableStateFlow(false)
 
-    val state: StateFlow<ChatState> = combine(chat.messages, session.isReady, sending) { messages, ready, isSending ->
+    private val messages = session.zone
+        .map { it?.defaultChannelId }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else chat.messages(id) }
+
+    val state: StateFlow<ChatState> = combine(messages, session.isReady, sending) { messages, ready, isSending ->
         ChatState(chatHistory = messages, isConnected = ready, sending = isSending)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatState())
 
@@ -54,7 +66,9 @@ class ChatViewModel @Inject constructor(
         if (text.isBlank() || sending.value) return
         sending.value = true
         viewModelScope.launch {
-            when (val result = chat.send(text)) {
+            val channelId = session.zone.value?.defaultChannelId
+            val result = if (channelId == null) V2Result.Failed(V2Error.NotConnected) else chat.send(channelId, text)
+            when (result) {
                 is V2Result.Ok -> _draft.update { if (it == text) "" else it }
                 is V2Result.Failed -> showError(result.error.messageRes())
             }

@@ -28,6 +28,15 @@ fun ErrorCode.messageRes(): Int = when (this) {
     ErrorCode.USERNAME_INVALID -> R.string.error_username_invalid
     ErrorCode.USERNAME_ALREADY_SET -> R.string.error_username_already_set
     ErrorCode.NOT_IN_CHANNEL -> R.string.error_not_in_channel
+    ErrorCode.OUT_OF_ZONE -> R.string.error_out_of_zone
+    ErrorCode.CHANNEL_NOT_FOUND -> R.string.error_channel_not_found
+    ErrorCode.CHANNEL_NAME_INVALID -> R.string.error_channel_name_invalid
+    ErrorCode.CHANNEL_NAME_TAKEN -> R.string.error_channel_name_taken
+    ErrorCode.CHANNEL_LIMIT_REACHED -> R.string.error_channel_limit_reached
+    ErrorCode.ZONE_FULL -> R.string.error_zone_full
+    ErrorCode.NOT_CREATOR -> R.string.error_not_creator
+    ErrorCode.CANNOT_LEAVE_DEFAULT -> R.string.error_cannot_leave_default
+    ErrorCode.CANNOT_DELETE_DEFAULT -> R.string.error_cannot_delete_default
     ErrorCode.INTERNAL -> R.string.error_server
     ErrorCode.BAD_REQUEST,
     ErrorCode.NOT_AUTHENTICATED,

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.shoutboxapp.shoutbox.data.ChannelRepository
 import com.shoutboxapp.shoutbox.data.ChatRepository
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.notifications.MessageNotifications
@@ -16,6 +17,9 @@ class ShoutboxApp : Application() {
     // Asking for it here creates it when the app starts, so it is already saving incoming messages
     // before any screen needs them.
     @Inject lateinit var chatRepository: ChatRepository
+
+    // Same for channels: it fetches the zone's channel list on every login and follows channel pushes.
+    @Inject lateinit var channelRepository: ChannelRepository
 
     @Inject lateinit var session: SessionManager
 

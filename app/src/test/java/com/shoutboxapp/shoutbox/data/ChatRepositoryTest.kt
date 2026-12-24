@@ -30,6 +30,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ZONE = "873da1012ffffff"
+private const val CHANNEL = "$ZONE.0"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatRepositoryTest {
 
@@ -66,7 +69,8 @@ class ChatRepositoryTest {
         if (loggedIn) {
             session.start()
             runCurrent()
-            reply(0, """{"accessTokenExpiresAt":1,"userId":"1234","username":"asha"}""")
+            reply(0, """{"accessTokenExpiresAt":1,"userId":"1234","username":"asha",
+                "zone":{"zoneId":"$ZONE","kind":"default","zoneName":null}}""")
         }
         return repository
     }
@@ -78,7 +82,7 @@ class ChatRepositoryTest {
     }
 
     private fun push(id: String, sender: String = "77", name: String = "ravi", text: String = "hi", time: Long = 100) =
-        """{"type":"message","payload":{"messageId":"$id","channelId":"nearby","senderId":"$sender",
+        """{"type":"message","payload":{"messageId":"$id","channelId":"$CHANNEL","senderId":"$sender",
            "senderUsername":"$name","text":"$text","replyOf":null,"timestamp":$time}}"""
 
     @Test
@@ -87,7 +91,7 @@ class ChatRepositoryTest {
         transport.receive(push("m1"))
         assertEquals(
             listOf(ChatMessage("m1", "ravi", "hi", 100, isMine = false)),
-            repository.messages.first(),
+            repository.messages(CHANNEL).first(),
         )
     }
 
@@ -96,18 +100,18 @@ class ChatRepositoryTest {
         val repository = newRepository()
         transport.receive(push("m2", time = 200))
         transport.receive(push("m1", time = 100))
-        assertEquals(listOf("m1", "m2"), repository.messages.first().map { it.messageId })
+        assertEquals(listOf("m1", "m2"), repository.messages(CHANNEL).first().map { it.messageId })
     }
 
     @Test
     fun `send saves the message with the server's id and time, and the echo isn't shown twice`() = runTest {
         val repository = newRepository()
-        val result = async { repository.send("  hello  ") }
+        val result = async { repository.send(CHANNEL, "  hello  ") }
         runCurrent()
 
         assertEquals("sendMessage", transport.typeOf(1))
         val payload = transport.payloadOf(1)
-        assertEquals("nearby", payload["channelId"]!!.jsonPrimitive.content)
+        assertEquals(CHANNEL, payload["channelId"]!!.jsonPrimitive.content)
         assertEquals("trimmed", "hello", payload["text"]!!.jsonPrimitive.content)
 
         reply(1, """{"messageId":"m9","timestamp":500}""")
@@ -117,14 +121,23 @@ class ChatRepositoryTest {
 
         assertEquals(
             listOf(ChatMessage("m9", "asha", "hello", 500, isMine = true)),
-            repository.messages.first(),
+            repository.messages(CHANNEL).first(),
         )
+    }
+
+    @Test
+    fun `each channel shows only its own messages`() = runTest {
+        val repository = newRepository()
+        transport.receive(push("m1"))
+        transport.receive(push("m2").replace(CHANNEL, "c5"))
+        assertEquals(listOf("m1"), repository.messages(CHANNEL).first().map { it.messageId })
+        assertEquals(listOf("m2"), repository.messages("c5").first().map { it.messageId })
     }
 
     @Test
     fun `a failed send saves nothing`() = runTest {
         val repository = newRepository()
-        val result = async { repository.send("hello") }
+        val result = async { repository.send(CHANNEL, "hello") }
         runCurrent()
         transport.receive("""{"type":"error","requestId":"${transport.requestIdOf(1)}","code":"INTERNAL","message":"x"}""")
         assertTrue(result.await() is V2Result.Failed)
@@ -134,7 +147,7 @@ class ChatRepositoryTest {
     @Test
     fun `send before login is NotConnected`() = runTest {
         val repository = newRepository(loggedIn = false)
-        assertEquals(V2Result.Failed(V2Error.NotConnected), repository.send("hello"))
+        assertEquals(V2Result.Failed(V2Error.NotConnected), repository.send(CHANNEL, "hello"))
         assertTrue(transport.sent.isEmpty())
     }
 
@@ -144,7 +157,7 @@ class ChatRepositoryTest {
         transport.receive(push("m1"))
         repository.saveFromFcm(
             mapOf(
-                "type" to "message", "messageId" to "m1", "channelId" to "nearby", "senderId" to "77",
+                "type" to "message", "messageId" to "m1", "channelId" to CHANNEL, "senderId" to "77",
                 "senderUsername" to "ravi", "text" to "hi", "timestamp" to "100",
             ),
         )
@@ -157,7 +170,7 @@ class ChatRepositoryTest {
         val repository = newRepository(loggedIn = false)
         repository.saveFromFcm(
             mapOf(
-                "type" to "message", "messageId" to "m1", "channelId" to "nearby", "senderId" to "77",
+                "type" to "message", "messageId" to "m1", "channelId" to CHANNEL, "senderId" to "77",
                 "senderUsername" to "ravi", "text" to "hi", "timestamp" to "100",
             ),
         )
@@ -173,16 +186,16 @@ class ChatRepositoryTest {
         reply(1, "{}")
         logout.await()
         assertTrue(dao.rows.value.isEmpty())
-        assertTrue(repository.messages.first().isEmpty())
+        assertTrue(repository.messages(CHANNEL).first().isEmpty())
     }
 
     @Test
     fun `FCM data is read as wire-format describes it`() {
         val data = mapOf(
-            "type" to "message", "messageId" to "m1", "channelId" to "nearby", "senderId" to "77",
+            "type" to "message", "messageId" to "m1", "channelId" to CHANNEL, "senderId" to "77",
             "senderUsername" to "ravi", "text" to "hi", "timestamp" to "100",
         )
-        assertEquals(MessageEntity("m1", "nearby", "77", "ravi", "hi", null, 100), messageFromFcmData(data))
+        assertEquals(MessageEntity("m1", CHANNEL, "77", "ravi", "hi", null, 100), messageFromFcmData(data))
         assertEquals("m0", messageFromFcmData(data + ("replyOf" to "m0"))?.replyOf)
         assertNull("other types", messageFromFcmData(data + ("type" to "zoneChanged")))
         assertNull("missing field", messageFromFcmData(data - "text"))

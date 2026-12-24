@@ -183,16 +183,21 @@ Used in replies and pushes.
   "joined": true,
   "isCreator": false,
   "creatorUsername": "chaiwala42",
+  "creatorPromoted": false,
   "notifications": true,
   "createdAt": 1769000000000,
   "lastMessageAt": 1769000500000
 }
 ```
 - `kind`: `"default"` or `"custom"`. For the default channel: `name` is `null` (the app shows the zone's name or
-  "Nearby"), `creatorUsername` is `null`, `isCreator` is `false`, `joined` is `true`.
+  "Nearby"), `creatorUsername` is `null`, `isCreator` and `creatorPromoted` are `false`, `joined` is `true`,
+  `createdAt` is `null`, and `lastMessageAt` is only known since the server last started (else `null`).
+- `creatorPromoted`: `true` when the current creator took over after the previous one left, rather than created the
+  channel (the app can show "took over" instead of "created by").
 - `joined`, `isCreator` and `notifications` are about the user who receives it.
 - `notifications`: whether this user gets FCM notifications for it (see
   [`setChannelNotifications`](#setchannelnotifications)); `false` when not joined.
+- `createdAt` (custom channels) and `lastMessageAt` are epoch milliseconds.
 - `lastMessageAt` is `null` if the channel has no messages.
 
 ### `listChannels`
@@ -231,7 +236,8 @@ Sent as soon as the app is open and logged in, to fill the channel list.
 ```json
 {"type": "joinChannel.ok", "requestId": "r6", "payload": {"channel": {channel object}}}
 ```
-- Joining a channel the user is already in succeeds and changes nothing. Notifications start on.
+- Joining a channel the user is already in succeeds and changes nothing; so does joining the default channel of the
+  user's own zone (the reply carries the default channel). Notifications start on.
 - The channel's other members with the app open get [`memberJoined`](#memberjoined--memberleft-push).
 - Errors: `CHANNEL_NOT_FOUND` (unknown, expired or deleted), `OUT_OF_ZONE` (a channel of another zone),
   `USERNAME_REQUIRED`.
@@ -243,8 +249,10 @@ Sent as soon as the app is open and logged in, to fill the channel list.
 Reply: `leaveChannel.ok` with `{}`.
 - The other members with the app open get [`memberLeft`](#memberjoined--memberleft-push).
 - **If the creator leaves** (also when they change zone), the member who joined earliest after them becomes creator,
-  skipping members who are already creator of 2 channels, and gets [`creatorChanged`](#creatorchanged-push). If
-  nobody is left, the channel is deleted ([`channelRemoved`](#channelremoved-push), `"reason": "deleted"`).
+  skipping members who are already creator of 2 channels; if every remaining member is, the earliest-joined one
+  becomes creator anyway (beyond the limit). The new creator gets [`creatorChanged`](#creatorchanged-push), and the
+  channel's `creatorPromoted` becomes `true`.
+- If the last member leaves, the channel is deleted ([`channelRemoved`](#channelremoved-push), `"reason": "deleted"`).
 - Errors: `NOT_IN_CHANNEL`, `CANNOT_LEAVE_DEFAULT`, `CHANNEL_NOT_FOUND`.
 
 ### `deleteChannel`
@@ -252,7 +260,7 @@ Creator only.
 ```json
 {"type": "deleteChannel", "requestId": "r8", "payload": {"channelId": "c1043"}}
 ```
-Reply: `deleteChannel.ok` with `{}`. Everyone in the zone with the app open gets
+Reply: `deleteChannel.ok` with `{}`. Everyone else in the zone with the app open gets
 [`channelRemoved`](#channelremoved-push) with `"reason": "deleted"`.
 - Errors: `NOT_CREATOR`, `CANNOT_DELETE_DEFAULT`, `CHANNEL_NOT_FOUND`.
 
@@ -277,8 +285,9 @@ Sent when the app opens a channel or its member list.
 - Errors: `NOT_IN_CHANNEL` (custom channels: members only), `CHANNEL_NOT_FOUND`.
 
 ### `setChannelNotifications`
-The user's choice in settings, per channel (default channel included). Stored on the server, so it sends no FCM
-notifications for a channel that is off.
+The user's choice in settings, per channel. Stored on the server, so it sends no FCM notifications for a channel that
+is off. For the **default channel** it is one choice per user, the same in every zone (turning "Nearby" off keeps it
+off after moving).
 ```json
 {"type": "setChannelNotifications", "requestId": "r10", "payload": {"channelId": "c1043", "enabled": false}}
 ```
@@ -286,7 +295,8 @@ Reply: `setChannelNotifications.ok` with `{}`.
 - Errors: `NOT_IN_CHANNEL`, `CHANNEL_NOT_FOUND`.
 
 ### Channel pushes
-Sent only over the WebSocket, to users whose app is open; never as FCM notifications.
+Sent only over the WebSocket, to users whose app is open; never as FCM notifications. The user whose request caused
+one doesn't get it: their reply already says what happened.
 
 #### `channelCreated` (push)
 To everyone in the zone except the creator.
@@ -295,7 +305,7 @@ To everyone in the zone except the creator.
 ```
 
 #### `channelRemoved` (push)
-To everyone in the zone. The app removes it from the list; if the user was a member, its messages stay readable on the
+To everyone in the zone (except the user who deleted it or left last). The app removes it from the list; if the user was a member, its messages stay readable on the
 phone with "This channel was deleted" / "This channel expired", and sending is disabled.
 ```json
 {"type": "channelRemoved", "payload": {"channelId": "c1043", "reason": "deleted"}}

@@ -14,6 +14,15 @@
     <string name="error_username_invalid">Usernames are 4–20 characters: letters, digits and _.</string>
     <string name="error_username_already_set">You already have a username, and it can\'t be changed.</string>
     <string name="error_not_in_channel">You\'re not in this channel.</string>
+    <string name="error_out_of_zone">That channel is in another area. You can only send in the area you\'re in.</string>
+    <string name="error_channel_not_found">That channel no longer exists. It may have expired or been deleted.</string>
+    <string name="error_channel_name_invalid">Use 3–30 characters: English letters, digits, spaces and - _ &amp; \' .</string>
+    <string name="error_channel_name_taken">There\'s already a channel with that name here.</string>
+    <string name="error_channel_limit_reached">You can run up to 2 channels at a time.</string>
+    <string name="error_zone_full">This area already has the maximum number of channels.</string>
+    <string name="error_not_creator">Only the channel\'s creator can do that.</string>
+    <string name="error_cannot_leave_default">You can\'t leave the area\'s main channel.</string>
+    <string name="error_cannot_delete_default">The area\'s main channel can\'t be deleted.</string>
 
     <!-- Login: phone number and SMS code (screens/LoginScreen.kt) -->
     <string name="login_title">Sign in with your phone number</string>

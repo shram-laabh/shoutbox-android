@@ -6,6 +6,7 @@ import com.shoutboxapp.shoutbox.data.remote.v2.SetUsernameReply
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Client
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
+import com.shoutboxapp.shoutbox.data.remote.v2.Zone
 import com.shoutboxapp.shoutbox.location.LatLng
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,10 +53,11 @@ class SessionManagerTest {
         transport.receive("""{"type":"error","requestId":"${transport.requestIdOf(index)}","code":"$code","message":"x"}""")
     }
 
-    private fun loginReply(username: String? = "asha", accessToken: String? = null): String {
+    private fun loginReply(username: String? = "asha", accessToken: String? = null, zoneId: String = "z1"): String {
         val token = accessToken?.let { "\"accessToken\":\"$it\"," } ?: ""
         val name = username?.let { "\"$it\"" } ?: "null"
-        return """{$token"accessTokenExpiresAt":1769000000000,"userId":"1234","username":$name,"zoneId":null,"zoneName":null}"""
+        return """{$token"accessTokenExpiresAt":1769000000000,"userId":"1234","username":$name,""" +
+            """"zone":{"zoneId":"$zoneId","kind":"default","zoneName":null}}"""
     }
 
     private fun payloadField(index: Int, name: String) = transport.payloadOf(index)[name]?.jsonPrimitive?.content
@@ -209,6 +211,57 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `the login reply's zone is kept`() = runTest {
+        store.saved = savedSession
+        val manager = newManager()
+        manager.start()
+        runCurrent()
+        assertNull(manager.zone.value)
+        replyOk(0, loginReply(zoneId = "873da1012ffffff"))
+        assertEquals(Zone("873da1012ffffff", Zone.KIND_DEFAULT), manager.zone.value)
+        assertEquals("873da1012ffffff.0", manager.zone.value?.defaultChannelId)
+        assertEquals(LatLng(28.6, 77.2), manager.loginLocation.value)
+    }
+
+    @Test
+    fun `a reconnect sends the same location, so the zone doesn't change`() = runTest {
+        store.saved = savedSession
+        val manager = newManager()
+        manager.start()
+        runCurrent()
+        replyOk(0, loginReply())
+
+        location.value = LatLng(19.0, 72.8) // walked (or the GPS jumped) while the app is open
+        transport.isConnected.value = false
+        runCurrent()
+        transport.isConnected.value = true
+        runCurrent()
+        assertEquals("tokenAuth", transport.typeOf(1))
+        assertEquals("28.6", payloadField(1, "lat"))
+        assertEquals("77.2", payloadField(1, "lng"))
+    }
+
+    @Test
+    fun `coming back from the background sends a fresh location`() = runTest {
+        store.saved = savedSession
+        val manager = newManager()
+        manager.start()
+        runCurrent()
+        replyOk(0, loginReply())
+
+        manager.stop()
+        runCurrent()
+        location.value = LatLng(19.0, 72.8)
+        manager.start()
+        runCurrent()
+        assertEquals("tokenAuth", transport.typeOf(1))
+        assertEquals("19.0", payloadField(1, "lat"))
+        replyOk(1, loginReply(zoneId = "z2"))
+        assertEquals("z2", manager.zone.value?.zoneId)
+        assertEquals(LatLng(19.0, 72.8), manager.loginLocation.value)
+    }
+
+    @Test
     fun `stop closes the connection`() = runTest {
         store.saved = savedSession
         val manager = newManager()
@@ -343,5 +396,7 @@ class SessionManagerTest {
         assertNull(store.saved)
         assertTrue(firebase.signedOut)
         assertFalse(transport.wanted)
+        assertNull(manager.zone.value)
+        assertNull(manager.loginLocation.value)
     }
 }

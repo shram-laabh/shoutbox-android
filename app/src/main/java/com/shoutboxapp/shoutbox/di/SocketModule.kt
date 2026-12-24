@@ -1,8 +1,10 @@
 package com.shoutboxapp.shoutbox.di
 
 import com.shoutboxapp.shoutbox.BuildConfig
+import com.shoutboxapp.shoutbox.data.ChannelRepository
 import com.shoutboxapp.shoutbox.data.ChatRepository
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
+import com.shoutboxapp.shoutbox.data.local.ChannelDao
 import com.shoutboxapp.shoutbox.data.local.MessageDao
 import com.shoutboxapp.shoutbox.data.remote.ShoutboxSocket
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Client
@@ -32,4 +34,9 @@ object SocketModule {
     @Singleton
     fun provideChatRepository(client: V2Client, session: SessionManager, dao: MessageDao): ChatRepository =
         ChatRepository(client, session, dao, CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
+    @Provides
+    @Singleton
+    fun provideChannelRepository(client: V2Client, session: SessionManager, dao: ChannelDao): ChannelRepository =
+        ChannelRepository(client, session, dao, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 }

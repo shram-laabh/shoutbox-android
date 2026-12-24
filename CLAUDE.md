@@ -25,13 +25,14 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M3, 2026-12-24: the app runs entirely on protocol v2)
+## Current architecture (after M4d, 2026-12-24: protocol v2 with zones and channels, data layer)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
   server sends FCM pushes instead).
-  `di/DatabaseModule` provides `AppDatabase` + `MessageDao`; `di/SocketModule` provides the one `ShoutboxSocket`
-  (`BuildConfig.WS_V2_URL`), `V2Client` and `ChatRepository`; `di/AuthModule` provides `SessionManager` and binds the
+  Also injects `ChannelRepository`, for the same reason.
+  `di/DatabaseModule` provides `AppDatabase`, `MessageDao` and `ChannelDao`; `di/SocketModule` provides the one
+  `ShoutboxSocket` (`BuildConfig.WS_V2_URL`), `V2Client`, `ChatRepository` and `ChannelRepository`; `di/AuthModule` provides `SessionManager` and binds the
   auth interfaces; everything else uses `@Inject constructor`.
 - `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (session
   state, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
@@ -41,22 +42,29 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
     backoff, `reconnectNow`, exposes `isConnected` / `incoming`.
-  - `remote/v2/` (**protocol v2**, `docs/api/wire-format.md`): `V2Messages` (payload classes, `Operations` = request
-    type + reply type, `ErrorCode`, `V2Error`, `V2Result`, `NEARBY_CHANNEL_ID`), `V2Wire` (envelope JSON), `V2Client`
+  - `remote/v2/` (**protocol v2**, `docs/api/wire-format.md`): `V2Messages` (payload classes incl. `Zone`,
+    `ChannelInfo` and the channel pushes, `Operations` = request type + reply type, `ErrorCode`, `V2Error`, `V2Result`,
+    `defaultChannelId(zoneId)` = `<zoneId>.0`), `V2Wire` (envelope JSON), `V2Client`
     (`call(op, request)` sends with a fresh `requestId` and returns the matching reply, or Timeout / ConnectionLost /
     NotConnected / Server error; `pushes` Flow for `message`), `V2ErrorMessages` (error → string resource, `isRetryable`).
   - `auth/`: `PhoneAuth` / `FirebasePhoneAuth` (SMS code via Firebase, as a Flow of events), `InputRules` (+91 number,
     username rules), `SessionManager` (connects only while started + signed in; `tokenAuth` on every connection,
     `TOKEN_INVALID` → Firebase ID token → `userAuth`, else signed out; retries; `completeSignIn`, `setUsername`,
-    `logout`, `updateFcmToken`; `state` + `isReady`), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
+    `logout`, `updateFcmToken`; `state` + `isReady`; `zone` from the login reply; `loginLocation` = the location
+    sent at login, reused on every reconnect until the next `start()`, so the zone stays put while the app is open), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
     Android Keystore key, excluded from backups), `FirebaseIdTokens`.
-  - `ChatRepository`: `send()` (`sendMessage` to `"nearby"` until M4 channels; saves our message with the server's id
-    and time), saves `message` pushes and FCM data (`messageFromFcmData`), clears messages on logout. `messages` Flow
-    reads Room (single source of truth); duplicates are dropped by `messageId`.
+  - `ChatRepository`: `send(channelId, text)` (saves our message with the server's id and time), saves `message`
+    pushes and FCM data (`messageFromFcmData`), keeps the newest 10,000 messages, clears them on logout.
+    `messages(channelId)` reads Room (single source of truth); duplicates are dropped by `messageId`.
+  - `ChannelRepository`: `listChannels` on every login (stored via `ChannelDao.replaceZone`), channel pushes keep the
+    stored list current, create / join / leave / delete / members / notifications. Old zones and removed channels
+    stay stored (read-only) so their messages stay readable; cleared on logout. `ChatViewModel` shows the current
+    zone's default channel until the channel screens (M4e).
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
-  - `local/AppDatabase`: one Room DB, file `notification_database`, v4: `messages` (`MessageEntity`, primary key
-    `messageId`). Migration 3→4 dropped the v1 tables.
+  - `local/AppDatabase`: one Room DB, file `notification_database`, v5: `messages` (`MessageEntity`, primary key
+    `messageId`), `zones` (`ZoneEntity`) and `channels` (`ChannelEntity`, `removed` set once deleted/expired/gone).
+    Migration 3→4 dropped the v1 tables; 4→5 added zones and channels and dropped the old "nearby" messages.
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
   out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
@@ -64,7 +72,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,
-  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`. Shared fakes: `data/remote/FakeTransport`,
+  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`. Shared fakes: `data/remote/FakeTransport`,
   `data/auth/FakeAuth.kt`. `AppMainUiTest` (instrumented) is old v1-era and needs rewriting.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
