@@ -25,7 +25,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M4e, 2026-12-24: protocol v2 with zones and channels, channel screens)
+## Current architecture (after M4f, 2026-12-24: protocol v2 with zones and channels, channel screens)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
@@ -40,8 +40,9 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   session state changes (signed out → login, no username → username, else channels) and clears the back stack; an
   open channel counts as part of `channels`. Each screen gets its own ViewModel with `hiltViewModel()`
   (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
-  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"), `ChatAppScreen` (one
-  channel; read-only notice from `data/ChannelAccess` when sending isn't possible).
+  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog),
+  `ChatAppScreen` (one channel; Join button, ⋮ menu: members, notifications, leave, delete; read-only notice from
+  `data/ChannelAccess` when sending isn't possible).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
     backoff, `reconnectNow`, exposes `isConnected` / `incoming`.

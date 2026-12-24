@@ -6,6 +6,7 @@ const val COUNTRY_CODE = "+91"
 const val PHONE_DIGITS = 10
 const val CODE_DIGITS = 6
 const val USERNAME_MAX_LENGTH = 20
+const val CHANNEL_NAME_MAX_LENGTH = 30
 
 private val INDIAN_MOBILE = Regex("[6-9][0-9]{9}") // Indian mobile numbers start with 6, 7, 8 or 9
 private val USERNAME = Regex("[A-Za-z0-9_]{4,20}") // wire-format.md, setUsername
@@ -13,6 +14,12 @@ private val USERNAME = Regex("[A-Za-z0-9_]{4,20}") // wire-format.md, setUsernam
 fun isValidIndianMobile(digits: String): Boolean = INDIAN_MOBILE.matches(digits)
 
 fun isValidUsername(username: String): Boolean = USERNAME.matches(username)
+
+// wire-format.md "Channels": 3–30 characters after trimming; English letters, digits, spaces and - _ & ' .
+private val CHANNEL_NAME = Regex("[A-Za-z0-9 _&'.-]{3,30}")
+
+/** Whether [name] (as typed; spaces at the ends don't count) is a valid channel name. */
+fun isValidChannelName(name: String): Boolean = CHANNEL_NAME.matches(name.trim())
 
 /** Keeps only digits, at most [max] of them (for number and code fields that also get pasted into). */
 fun digitsOnly(input: String, max: Int): String = input.filter { it in '0'..'9' }.take(max)

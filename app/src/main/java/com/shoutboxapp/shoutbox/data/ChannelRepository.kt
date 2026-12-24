@@ -21,6 +21,7 @@ import com.shoutboxapp.shoutbox.data.remote.v2.V2Client
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
 import com.shoutboxapp.shoutbox.data.remote.v2.Zone
+import com.shoutboxapp.shoutbox.data.remote.v2.zoneOfDefaultChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,10 +109,24 @@ class ChannelRepository(
             .also { if (it is V2Result.Ok) dao.upsertChannels(listOf(it.value.toEntity(zone.zoneId))) }
     }
 
-    /** Leaves a custom channel. Its messages stay on the phone. */
+    /**
+     * Leaves a custom channel. Its messages stay on the phone. The last member leaving deletes the channel; the
+     * server doesn't tell the one who caused it (no `channelRemoved`), so that is noted here. A creator leaving
+     * hands the channel to someone else: the list is fetched again to learn who.
+     */
     suspend fun leave(channelId: String): V2Result<Empty> = inCurrentZone {
-        client.call(Operations.leaveChannel, ChannelRequest(channelId))
-            .also { if (it is V2Result.Ok) dao.setJoined(channelId, false) }
+        val result = client.call(Operations.leaveChannel, ChannelRequest(channelId))
+        if (result is V2Result.Ok) {
+            val stored = dao.channel(channelId)
+            dao.setJoined(channelId, false)
+            if (stored != null && stored.memberCount <= 1) {
+                dao.markRemoved(channelId, ChannelEntity.REMOVED_DELETED)
+            } else {
+                stored?.let { dao.setMemberCount(channelId, it.memberCount - 1) }
+                refresh()
+            }
+        }
+        result
     }
 
     /** Deletes a custom channel (creator only). Its messages stay on the phone, read-only. */
@@ -127,8 +142,10 @@ class ChannelRepository(
     }
 
     suspend fun setNotifications(channelId: String, on: Boolean): V2Result<Empty> = inCurrentZone {
-        client.call(Operations.setChannelNotifications, SetChannelNotificationsRequest(channelId, on))
-            .also { if (it is V2Result.Ok) dao.setNotifications(channelId, on) }
+        client.call(Operations.setChannelNotifications, SetChannelNotificationsRequest(channelId, on)).also {
+            if (it !is V2Result.Ok) return@also
+            if (zoneOfDefaultChannel(channelId) != null) dao.setDefaultNotifications(on) else dao.setNotifications(channelId, on)
+        }
     }
 
     private suspend fun onPush(push: Push) {

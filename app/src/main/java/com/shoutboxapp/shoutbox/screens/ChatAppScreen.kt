@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -19,8 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -28,14 +33,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -59,6 +69,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoutboxapp.shoutbox.R
 import com.shoutboxapp.shoutbox.data.ChannelAccess
 import com.shoutboxapp.shoutbox.screenstates.ChatMessage
+import com.shoutboxapp.shoutbox.screenstates.ChatState
+import com.shoutboxapp.shoutbox.screenstates.MembersState
 import com.shoutboxapp.shoutbox.viewmodels.ChatViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -72,6 +84,12 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val members by viewModel.members.collectAsStateWithLifecycle()
+    val closed by viewModel.closed.collectAsStateWithLifecycle()
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<Confirm?>(null) }
+
+    if (closed) LaunchedEffect(Unit) { onBack() }
 
     val context = LocalContext.current
     val listState = rememberLazyListState()
@@ -115,7 +133,7 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                         )
                         val subtitle = when {
                             !uiState.isConnected -> stringResource(R.string.chat_connecting)
-                            uiState.access != ChannelAccess.CAN_SEND -> null
+                            !uiState.canAct -> null // an earlier area's or removed channel: the count is out of date
                             uiState.memberCount != null ->
                                 pluralStringResource(R.plurals.channels_members, uiState.memberCount!!, uiState.memberCount!!)
                             else -> null
@@ -131,11 +149,47 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(Color.Black),
+                actions = {
+                    if (uiState.canAct) {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("ChannelMenu")) {
+                            Icon(
+                                painterResource(R.drawable.ic_more_vert),
+                                contentDescription = stringResource(R.string.chat_menu),
+                                tint = Color.White,
+                            )
+                        }
+                        ChannelMenu(
+                            expanded = menuOpen,
+                            state = uiState,
+                            onDismiss = { menuOpen = false },
+                            onMembers = { menuOpen = false; viewModel.showMembers() },
+                            onNotifications = { viewModel.setNotifications(!uiState.notifications) },
+                            onLeave = { menuOpen = false; confirm = Confirm.LEAVE },
+                            onDelete = { menuOpen = false; confirm = Confirm.DELETE },
+                        )
+                    }
+                },
             )
         },
         bottomBar = {
             val notice = uiState.access.noticeRes()
-            if (notice != null) {
+            if (uiState.access == ChannelAccess.NOT_JOINED) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(stringResource(R.string.chat_readonly_not_joined), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = viewModel::join,
+                        enabled = uiState.canAct && !uiState.acting,
+                        modifier = Modifier.testTag("JoinButton"),
+                    ) { Text(stringResource(R.string.chat_join)) }
+                }
+            } else if (notice != null) {
                 Text(
                     stringResource(notice),
                     modifier = Modifier
@@ -200,6 +254,129 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
             }
         }
     )
+
+    val title = uiState.name.orEmpty()
+    when (confirm) {
+        Confirm.LEAVE -> ConfirmDialog(
+            title = stringResource(R.string.chat_leave_title, title),
+            body = stringResource(
+                when {
+                    (uiState.memberCount ?: 0) <= 1 -> R.string.chat_leave_body_last
+                    uiState.isCreator -> R.string.chat_leave_body_creator
+                    else -> R.string.chat_leave_body
+                },
+            ),
+            confirmText = stringResource(R.string.chat_leave),
+            onConfirm = { confirm = null; viewModel.leave() },
+            onDismiss = { confirm = null },
+        )
+        Confirm.DELETE -> ConfirmDialog(
+            title = stringResource(R.string.chat_delete_title, title),
+            body = stringResource(R.string.chat_delete_body),
+            confirmText = stringResource(R.string.chat_delete),
+            onConfirm = { confirm = null; viewModel.delete() },
+            onDismiss = { confirm = null },
+        )
+        null -> Unit
+    }
+
+    members?.let { MembersDialog(it, onDismiss = viewModel::hideMembers) }
+}
+
+private enum class Confirm { LEAVE, DELETE }
+
+@Composable
+private fun ChannelMenu(
+    expanded: Boolean,
+    state: ChatState,
+    onDismiss: () -> Unit,
+    onMembers: () -> Unit,
+    onNotifications: () -> Unit,
+    onLeave: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_members)) },
+            onClick = onMembers,
+            modifier = Modifier.testTag("MenuMembers"),
+        )
+        if (state.joined) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (state.isDefaultChannel) R.string.chat_notifications_default else R.string.chat_notifications,
+                        ),
+                    )
+                },
+                trailingIcon = {
+                    Switch(checked = state.notifications, onCheckedChange = null, enabled = !state.acting)
+                },
+                onClick = onNotifications,
+                enabled = !state.acting,
+                modifier = Modifier.testTag("MenuNotifications"),
+            )
+        }
+        if (!state.isDefaultChannel && state.joined) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_leave)) },
+                onClick = onLeave,
+                enabled = !state.acting,
+                modifier = Modifier.testTag("MenuLeave"),
+            )
+        }
+        if (!state.isDefaultChannel && state.isCreator) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error) },
+                onClick = onDelete,
+                enabled = !state.acting,
+                modifier = Modifier.testTag("MenuDelete"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, body: String, confirmText: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("ConfirmButton")) { Text(confirmText) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun MembersDialog(state: MembersState, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (state.loading || state.error != null) stringResource(R.string.chat_members)
+                else pluralStringResource(R.plurals.channels_members, state.count, state.count),
+            )
+        },
+        text = {
+            when {
+                state.loading -> CircularProgressIndicator()
+                state.error != null -> Text(stringResource(state.error))
+                state.members == null -> Text(stringResource(R.string.chat_members_default, state.count))
+                else -> LazyColumn(modifier = Modifier.testTag("MembersList")) {
+                    items(state.members, key = { it.userId }) { member ->
+                        val tags = buildList {
+                            if (member.userId == state.myUserId) add(stringResource(R.string.chat_you, member.username))
+                            else add(member.username)
+                            if (member.isCreator) add(stringResource(R.string.chat_members_creator))
+                        }
+                        Text(tags.joinToString(" · "), modifier = Modifier.padding(vertical = 6.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_close)) } },
+    )
 }
 
 /** Why the user can't send here, or null if they can (or the zone isn't known yet: "Connecting…"). */
@@ -209,7 +386,7 @@ private fun ChannelAccess.noticeRes(): Int? = when (this) {
     ChannelAccess.DELETED -> R.string.chat_readonly_deleted
     ChannelAccess.EXPIRED -> R.string.chat_readonly_expired
     ChannelAccess.GONE -> R.string.chat_readonly_gone
-    ChannelAccess.NOT_JOINED -> R.string.chat_readonly_not_joined
+    ChannelAccess.NOT_JOINED -> null // a Join button instead
 }
 
 @Composable
