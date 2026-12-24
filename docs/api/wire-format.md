@@ -33,6 +33,8 @@ Three kinds of message.
 ```
 - Success type is the request type + `.ok`. `payload` may be `{}`.
 - `code` is from the fixed list below; the app decides what to show from `code`. `message` is for logs and debugging.
+- Some errors carry a `details` object with facts the app needs (only where a code says so), e.g. `MUTED`:
+  `{"type": "error", "requestId": "r42", "code": "MUTED", "message": "…", "details": {"mutedUntil": 1769001800000}}`.
 - An error not tied to a request (e.g. malformed JSON) has `"requestId": null`.
 
 **Push** (server → app, not a reply): no `requestId`.
@@ -186,7 +188,9 @@ Used in replies and pushes.
   "creatorPromoted": false,
   "notifications": true,
   "createdAt": 1769000000000,
-  "lastMessageAt": 1769000500000
+  "lastMessageAt": 1769000500000,
+  "mutedUntil": null,
+  "removedFromChannel": false
 }
 ```
 - `kind`: `"default"` or `"custom"`. For the default channel: `name` is `null` (the app shows the zone's name or
@@ -199,6 +203,11 @@ Used in replies and pushes.
   [`setChannelNotifications`](#setchannelnotifications)); `false` when not joined.
 - `createdAt` (custom channels) and `lastMessageAt` are epoch milliseconds.
 - `lastMessageAt` is `null` if the channel has no messages.
+- `mutedUntil`: when this user's [mute](#moderation) in this channel ends (epoch ms), or `null` if not muted. For the
+  default channel it is the mute in that zone's default channel.
+- `removedFromChannel`: `true` if the creator [removed](#removemember) this user; then `joined` is `false` and
+  `joinChannel` fails with `REMOVED_FROM_CHANNEL` for as long as the channel exists. Always `false` for the default
+  channel.
 
 ### `listChannels`
 Sent as soon as the app is open and logged in, to fill the channel list.
@@ -240,7 +249,7 @@ Sent as soon as the app is open and logged in, to fill the channel list.
   user's own zone (the reply carries the default channel). Notifications start on.
 - The channel's other members with the app open get [`memberJoined`](#memberjoined--memberleft-push).
 - Errors: `CHANNEL_NOT_FOUND` (unknown, expired or deleted), `OUT_OF_ZONE` (a channel of another zone),
-  `USERNAME_REQUIRED`.
+  `USERNAME_REQUIRED`, `REMOVED_FROM_CHANNEL` (the creator removed this user).
 
 ### `leaveChannel`
 ```json
@@ -274,12 +283,14 @@ Sent when the app opens a channel or its member list.
   "channelId": "c1043",
   "memberCount": 12,
   "members": [
-    {"userId": "1234", "username": "chaiwala42", "isCreator": true, "joinedAt": 1769000000000},
-    {"userId": "88", "username": "asha_k", "isCreator": false, "joinedAt": 1769000100000}
+    {"userId": "1234", "username": "chaiwala42", "isCreator": true, "joinedAt": 1769000000000, "mutedUntil": null},
+    {"userId": "88", "username": "asha_k", "isCreator": false, "joinedAt": 1769000100000, "mutedUntil": 1769001900000}
   ]
 }}
 ```
-- Members in the order they joined.
+- Members in the order they joined. A mute moves the member's `joinedAt` to the mute's end
+  ([penalty](#moderation)), so they move down the list.
+- `mutedUntil`: when that member's mute ends, or `null`.
 - **Default channel:** `members` is `null`: only the count is shared (a list of names would show strangers who is near
   them; open-questions #8).
 - Errors: `NOT_IN_CHANNEL` (custom channels: members only), `CHANNEL_NOT_FOUND`.
@@ -324,9 +335,104 @@ To the channel's other members, custom channels only.
 {"type": "memberJoined", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 13}}
 ```
 ```json
-{"type": "memberLeft", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 12}}
+{"type": "memberLeft", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 12,
+  "reason": "left"}}
 ```
 - "Left" means leaving the channel (`leaveChannel`, changing zone), never closing the app.
+- `reason` (`memberLeft` only): `"left"`, or `"removed"` when the creator [removed](#removemember) them (the app can
+  show "asha_k was removed").
+
+## Moderation
+Decided in open-questions #13–15, #19, #23. (A **personal block** is app-only and isn't part of the protocol.)
+
+- **Mute:** a muted user can read a channel but not send to it (`sendMessage` → `MUTED`) for **30 minutes**.
+  - Custom channel: the creator mutes ([`muteMember`](#mutemember)) and can unmute early
+    ([`unmuteMember`](#unmutemember)). A promoted creator has the same rights.
+  - Default channel: by vote ([`voteMute`](#votemute)). **5 different voters within 10 minutes** mute the target in
+    that zone's default channel only; elsewhere they can talk.
+  - Muting again while muted restarts the 30 minutes (votes: a new round of 5 after the mute ends).
+  - **Penalty:** a mute also moves the member's `joinedAt` to `mutedUntil`, so they drop in the order used to pick a
+    new creator ([`leaveChannel`](#leavechannel)). A muted member who becomes creator stays muted until it ends.
+  - A mute ends by itself at `mutedUntil`; no push is sent then (the app counts down itself).
+- **Remove** ([`removeMember`](#removemember)): custom channels, creator only. The removed user can't join that
+  channel again for as long as it exists.
+- Nobody can mute, vote against or remove themselves (`CANNOT_TARGET_SELF`).
+
+### `muteMember`
+Custom channels, creator only.
+```json
+{"type": "muteMember", "requestId": "r20", "payload": {"channelId": "c1043", "userId": "88"}}
+```
+```json
+{"type": "muteMember.ok", "requestId": "r20", "payload": {"mutedUntil": 1769001900000}}
+```
+- Everyone else in the channel with the app open, the muted user too, gets [`memberMuted`](#membermuted-push).
+- Errors: `NOT_CREATOR`, `CUSTOM_CHANNEL_ONLY`, `USER_NOT_IN_CHANNEL` (the target isn't a member), `CANNOT_TARGET_SELF`,
+  `NOT_IN_CHANNEL`, `CHANNEL_NOT_FOUND`.
+
+### `unmuteMember`
+Custom channels, creator only: ends a mute early.
+```json
+{"type": "unmuteMember", "requestId": "r21", "payload": {"channelId": "c1043", "userId": "88"}}
+```
+Reply: `unmuteMember.ok` with `{}`. Unmuting someone who isn't muted succeeds and changes nothing (no push).
+- Everyone else in the channel with the app open, the unmuted user too, gets [`memberUnmuted`](#memberunmuted-push).
+- The penalty on `joinedAt` stays.
+- Errors: as `muteMember`.
+
+### `voteMute`
+Default channel of the voter's own zone only.
+```json
+{"type": "voteMute", "requestId": "r22", "payload": {"channelId": "872a1072bffffff.0", "userId": "88"}}
+```
+Reply: `voteMute.ok` with `{}`: the app shows "Vote recorded" and never learns the count.
+- One vote per voter per target in a 10-minute round: the round starts with its first vote; a repeat vote changes
+  nothing. At the 5th voter the target is muted, the round ends, and everyone in the zone with the app open (the
+  target and the voters too) gets [`memberMuted`](#membermuted-push) with `"by": "vote"`.
+- The target must be in the zone now (connected with this zone). A vote against someone already muted succeeds and
+  changes nothing.
+- Errors: `DEFAULT_CHANNEL_ONLY`, `OUT_OF_ZONE` (another zone's default channel), `USER_NOT_IN_ZONE` (the target
+  isn't in this zone now), `CANNOT_TARGET_SELF`, `USERNAME_REQUIRED`.
+
+### `removeMember`
+Custom channels, creator only.
+```json
+{"type": "removeMember", "requestId": "r23", "payload": {"channelId": "c1043", "userId": "88"}}
+```
+Reply: `removeMember.ok` with `{}`.
+- The removed user gets [`removedFromChannel`](#removedfromchannel-push); the other members get
+  [`memberLeft`](#memberjoined--memberleft-push) with `"reason": "removed"`.
+- From then on, for that user: the channel has `joined: false` and `removedFromChannel: true`, `joinChannel` fails with
+  `REMOVED_FROM_CHANNEL`, no messages or FCM pushes from it. The messages already on their phone stay readable.
+- Errors: as `muteMember`.
+
+### Moderation pushes
+Over the WebSocket only, to members whose app is open, like the [channel pushes](#channel-pushes). The creator whose
+request caused one doesn't get it.
+
+#### `memberMuted` (push)
+Custom channel: to its members. Default channel: to everyone in the zone.
+```json
+{"type": "memberMuted", "payload": {
+  "channelId": "c1043", "userId": "88", "username": "asha_k", "mutedUntil": 1769001900000, "by": "creator"
+}}
+```
+- `by`: `"creator"` or `"vote"` (voters stay anonymous). The app shows a line in the chat ("asha_k was muted for 30
+  minutes by the creator" / "… by people nearby") and, if `userId` is the user's own, replaces the input with "You're
+  muted in this channel until 14:35".
+
+#### `memberUnmuted` (push)
+Same recipients as `memberMuted`; only after `unmuteMember`, not when a mute simply ends.
+```json
+{"type": "memberUnmuted", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k"}}
+```
+
+#### `removedFromChannel` (push)
+To the removed user only.
+```json
+{"type": "removedFromChannel", "payload": {"channelId": "c1043"}}
+```
+- The app shows "You were removed from this channel" and keeps its messages read-only.
 
 ## Messages
 
@@ -351,7 +457,7 @@ To the channel's other members, custom channels only.
 - Text: 1–1000 characters after trimming spaces, else `BAD_REQUEST`.
 - Only to a channel of the user's current zone that they are a member of (the default channel always).
 - Errors: `NOT_IN_CHANNEL` (not a member, or a custom channel of an old zone), `OUT_OF_ZONE` (the default channel of
-  another zone), `CHANNEL_NOT_FOUND`, `USERNAME_REQUIRED`; mute/block errors are defined with open-questions #14.
+  another zone), `CHANNEL_NOT_FOUND`, `USERNAME_REQUIRED`, `MUTED` (with `details.mutedUntil`; see [Moderation](#moderation)).
 
 ### `message` (push)
 Sent to every member of the channel whose app is open, **including the sender**; the app matches the sender's copy to its own message
@@ -401,9 +507,16 @@ when it is scheduled.
 | `CHANNEL_NAME_TAKEN` | `createChannel` with a name already used in the zone (ignoring case) |
 | `CHANNEL_LIMIT_REACHED` | `createChannel` when the user is already creator of 2 channels |
 | `ZONE_FULL` | `createChannel` when the zone has 256 custom channels |
-| `NOT_CREATOR` | `deleteChannel` by someone other than the creator |
+| `NOT_CREATOR` | `deleteChannel`, `muteMember`, `unmuteMember` or `removeMember` by someone other than the creator |
 | `CANNOT_LEAVE_DEFAULT` | `leaveChannel` on the default channel |
 | `CANNOT_DELETE_DEFAULT` | `deleteChannel` on the default channel |
+| `MUTED` | `sendMessage` while muted in that channel; `details.mutedUntil` says until when |
+| `CUSTOM_CHANNEL_ONLY` | `muteMember`, `unmuteMember` or `removeMember` on a default channel |
+| `DEFAULT_CHANNEL_ONLY` | `voteMute` on a custom channel |
+| `USER_NOT_IN_CHANNEL` | `muteMember`, `unmuteMember` or `removeMember` on someone who isn't a member |
+| `USER_NOT_IN_ZONE` | `voteMute` against someone who isn't in the zone now |
+| `CANNOT_TARGET_SELF` | Muting, voting against or removing yourself |
+| `REMOVED_FROM_CHANNEL` | `joinChannel` on a channel whose creator removed this user |
 | `INTERNAL` | Server-side failure; the app may retry |
 
-Feature codes are added with their features (example: `MUTED`, with blocking).
+Feature codes are added with their features.
