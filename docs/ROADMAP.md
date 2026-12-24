@@ -81,9 +81,9 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [x] **M4g (app)** Notification tap opens that channel (M7); end-to-end test on two emulators (backend PR #74,
   deployed 2026-12-24: the notification push carries `channelId`/`channelName`)
 
-## M5: Replies (status: todo; needs M2 + M4)
-- [ ] Reply to a message (long-press → reply); send `replyOf`
-- [ ] Show the parent message quoted above a reply (parent not received → decide on a snippet, open-questions #3)
+## M5: Replies (status: todo; needs M8b, open-questions #3 decided 2026-12-24)
+- [ ] Reply to a message (long-press → reply); send `replyOf`; `REPLY_NOT_FOUND` → "too old to reply to"
+- [ ] Show the quote (`replyTo`, from the server) above a reply; tap it to jump to the original if it's on the phone
 
 ## M6: Blocking & moderation (status: done and tested 2026-12-24; open-questions 12–15, 19, 23 decided 2026-12-24)
 - [x] **M6a (app)** Personal block, app-only: block from a message or the members list, hide their messages
@@ -106,10 +106,12 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [x] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM (M3c: `messages` table keyed by
   `messageId`, insert-or-ignore)
 
-## M8: Message history (status: later priority; decided in open-questions #3)
-- [ ] Backend keeps the last 24 hours, up to 200 messages per channel; deletes older ones
-- [ ] Specify the history request in `api/wire-format.md`
-- [ ] App asks for messages newer than its newest one when it opens or joins a channel
+## M8: Message history (status: in progress, next; open-questions #3, before M5)
+- [x] **M8a (contract)** `channelHistory`, `replyTo` and `REPLY_NOT_FOUND` in `api/wire-format.md`
+- [ ] **M8b (backend)** Keep the last 24 hours, up to 200 messages per channel (stored, deleted with the channel);
+  `channelHistory`; `replyTo` copied into replies (also in FCM data); `REPLY_NOT_FOUND`
+- [ ] **M8c (app)** Ask for messages newer than the newest one when a channel is opened or joined, and after a
+  reconnect while it's open
 - [ ] Connection status indicator
 - [ ] Instrumented UI tests for the main flows
 

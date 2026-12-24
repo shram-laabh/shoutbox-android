@@ -2,8 +2,8 @@
 
 How the app and the backend talk over the WebSocket. Decided 2026-12-21 (open-questions #1, #4, #5).
 Covers the envelope, errors, login, usernames and messages (open-questions #2, #17, #18 decided 2026-12-22), and zones
-and channels (open-questions #6–#11 decided 2026-12-24; M4). History and blocking operations get added here as their
-open questions are answered; they all use the same envelope.
+and channels (open-questions #6–#11 decided 2026-12-24; M4), moderation (M6) and history and replies (open-questions
+#3, M8 and M5). New operations get added here as their open questions are answered; they all use the same envelope.
 
 ## Transport
 - **WebSocket only.** No HTTP/REST endpoints.
@@ -444,7 +444,8 @@ To the removed user only.
   "replyOf": null
 }}
 ```
-- `replyOf`: `messageId` of the message being replied to, or `null`.
+- `replyOf`: `messageId` of the message being replied to, or `null`. It must be a message the server still
+  [keeps](#history) in the **same channel**, else `REPLY_NOT_FOUND` (the app says the message is too old to reply to).
 ```json
 {"type": "sendMessage.ok", "requestId": "r12", "payload": {
   "messageId": "m981",
@@ -457,7 +458,8 @@ To the removed user only.
 - Text: 1–1000 characters after trimming spaces, else `BAD_REQUEST`.
 - Only to a channel of the user's current zone that they are a member of (the default channel always).
 - Errors: `NOT_IN_CHANNEL` (not a member, or a custom channel of an old zone), `OUT_OF_ZONE` (the default channel of
-  another zone), `CHANNEL_NOT_FOUND`, `USERNAME_REQUIRED`, `MUTED` (with `details.mutedUntil`; see [Moderation](#moderation)).
+  another zone), `CHANNEL_NOT_FOUND`, `USERNAME_REQUIRED`, `MUTED` (with `details.mutedUntil`; see [Moderation](#moderation)),
+  `REPLY_NOT_FOUND`.
 
 ### `message` (push)
 Sent to every member of the channel whose app is open, **including the sender**; the app matches the sender's copy to its own message
@@ -470,23 +472,69 @@ by `messageId` and doesn't show it twice. The sender's `sendMessage.ok` is alway
   "senderUsername": "chaiwala42",
   "text": "hi",
   "replyOf": null,
+  "replyTo": null,
   "timestamp": 1769000000000
 }}
 ```
+A reply:
+```json
+{"type": "message", "payload": {
+  "messageId": "m990",
+  "channelId": "c12",
+  "senderId": "88",
+  "senderUsername": "asha_k",
+  "text": "count me in",
+  "replyOf": "m981",
+  "replyTo": {"messageId": "m981", "senderId": "1234", "senderUsername": "chaiwala42", "text": "hi"},
+  "timestamp": 1769000060000
+}}
+```
 - `timestamp` is server time; the app sorts by it, never by the phone's clock.
+- `replyTo`: the message being replied to, as the server had it when the reply was sent, or `null` when this isn't a
+  reply. `text` is its first 100 characters, with "…" added if it was longer. The server copies it into the reply, so
+  the quote stays even after the original is no longer [kept](#history), and the app can show it without having the
+  original. `replyOf` is always `replyTo.messageId` (kept for older apps).
 - No `distance` (zones replace the old distance radius).
 - **FCM push** to members who aren't connected and have [notifications](#setchannelnotifications) on for that
   channel: a data message with the same fields as strings (`type: "message"`, `messageId`, `channelId`,
-  `channelName`, `senderId`, `senderUsername`, `text`, `timestamp`, and `replyOf` only when set), plus a separate
+  `channelName`, `senderId`, `senderUsername`, `text`, `timestamp`, and for a reply `replyOf`, `replyToSenderId`,
+  `replyToSenderUsername` and `replyToText`), plus a separate
   notification (title = `senderUsername · channelName`, or just the sender's username for the default channel;
   body = text). `channelName` is empty for the default channel. The app drops duplicates by `messageId`.
 - The separate notification push carries `channelId` and `channelName` in its data (nothing else). Android hands
   them to the app when the notification is tapped, and the app opens that channel.
 
-### History (later priority)
-Planned, not built yet (open-questions #3): the server keeps the last 24 hours, up to 200 messages per channel, and the
-app asks for messages newer than its newest one when it opens or joins a channel. The operation will be specified here
-when it is scheduled.
+### History
+The server keeps every channel's messages for **24 hours, at most the newest 200 per channel** (open-questions #3),
+and deletes older ones. A deleted or expired custom channel's messages are deleted with it. They are stored, so a
+server restart or deploy doesn't lose them.
+
+#### `channelHistory`
+The app asks when it opens a channel or joins one, and after reconnecting while a channel is open, for the messages
+newer than the newest one it has:
+```json
+{"type": "channelHistory", "requestId": "r30", "payload": {"channelId": "c12", "after": "m981"}}
+```
+- `after`: the `messageId` of the newest message the app has in that channel, or `null` for everything kept. If the
+  server no longer keeps that message (or never had it), the reply holds everything kept.
+```json
+{"type": "channelHistory.ok", "requestId": "r30", "payload": {
+  "channelId": "c12",
+  "messages": [
+    {"messageId": "m990", "channelId": "c12", "senderId": "88", "senderUsername": "asha_k", "text": "count me in",
+     "replyOf": "m981",
+     "replyTo": {"messageId": "m981", "senderId": "1234", "senderUsername": "chaiwala42", "text": "hi"},
+     "timestamp": 1769000060000}
+  ]
+}}
+```
+- `messages`: the same objects as the [`message` push](#message-push), **oldest first**, at most 200 (everything fits in
+  one reply, so there is no paging). The app stores them like pushed ones, dropping duplicates by `messageId`.
+- Allowed where the user could send: the default channel of their zone, or a custom channel of their zone they are a
+  member of (also while [muted](#moderation)). A new member gets the channel's kept messages from before they joined.
+- Messages of users the app blocked are included; the app hides them, as it does pushed ones.
+- Errors: `NOT_IN_CHANNEL` (not a member, removed, or a custom channel of an old zone), `OUT_OF_ZONE` (the default
+  channel of another zone), `CHANNEL_NOT_FOUND`.
 
 ## Error codes
 | Code | When |
@@ -500,7 +548,7 @@ when it is scheduled.
 | `USERNAME_TAKEN` | `setUsername` with a name someone else has (ignoring case) |
 | `USERNAME_INVALID` | `setUsername` with a name that breaks the rules |
 | `USERNAME_ALREADY_SET` | `setUsername` when the user already has one |
-| `NOT_IN_CHANNEL` | `sendMessage`, `leaveChannel`, `channelMembers` or `setChannelNotifications` on a channel the user isn't a member of |
+| `NOT_IN_CHANNEL` | `sendMessage`, `channelHistory`, `leaveChannel`, `channelMembers` or `setChannelNotifications` on a channel the user isn't a member of |
 | `OUT_OF_ZONE` | A channel or coordinates of another zone than this connection's |
 | `CHANNEL_NOT_FOUND` | Unknown, expired or deleted `channelId` |
 | `CHANNEL_NAME_INVALID` | `createChannel` with a name that breaks the rules |
@@ -517,6 +565,7 @@ when it is scheduled.
 | `USER_NOT_IN_ZONE` | `voteMute` against someone who isn't in the zone now |
 | `CANNOT_TARGET_SELF` | Muting, voting against or removing yourself |
 | `REMOVED_FROM_CHANNEL` | `joinChannel` on a channel whose creator removed this user |
+| `REPLY_NOT_FOUND` | `sendMessage` with a `replyOf` the server doesn't keep in that channel (too old, another channel, unknown) |
 | `INTERNAL` | Server-side failure; the app may retry |
 
 Feature codes are added with their features.
