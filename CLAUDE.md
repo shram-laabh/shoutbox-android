@@ -65,7 +65,9 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     the first login after `start()` waits up to 5 s for a fresh reading via `refreshLocation`), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
     Android Keystore key, excluded from backups), `FirebaseIdTokens`.
   - `ChatRepository`: `send(channelId, text)` (saves our message with the server's id and time), saves `message`
-    pushes and FCM data (`messageFromFcmData`), keeps the newest 10,000 messages, clears them on logout.
+    pushes and FCM data (`messageFromFcmData`), `loadHistory(channelId)` (`channelHistory`: what's newer than the newest
+    stored message; `ChatViewModel` calls it whenever the channel becomes readable), keeps the newest 10,000 messages,
+    clears them on logout.
     `messages(channelId)` reads Room (single source of truth); duplicates are dropped by `messageId`.
   - `ChannelRepository`: `listChannels` on every login (stored via `ChannelDao.replaceZone`), channel pushes keep the
     stored list current, create / join / leave / delete / members / notifications. Old zones and removed channels

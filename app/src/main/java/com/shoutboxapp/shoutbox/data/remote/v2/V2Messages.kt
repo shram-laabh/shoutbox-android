@@ -56,6 +56,10 @@ data class ChannelRequest(val channelId: String)
 @Serializable
 data class SetChannelNotificationsRequest(val channelId: String, val enabled: Boolean)
 
+/** `channelHistory`: the messages newer than [after] (a messageId; null for everything the server keeps). */
+@Serializable
+data class ChannelHistoryRequest(val channelId: String, val after: String?)
+
 /** `{"channelId", "userId"}`: the payload of `muteMember`, `unmuteMember`, `voteMute` and `removeMember`. */
 @Serializable
 data class MemberRequest(val channelId: String, val userId: String)
@@ -156,6 +160,10 @@ data class ListChannelsReply(
 /** `{"channel": ...}`: `createChannel.ok`, `joinChannel.ok`, and the `channelCreated` push. */
 @Serializable
 data class ChannelReply(val channel: ChannelInfo)
+
+/** Payload of `channelHistory.ok`: the same objects as the `message` push, oldest first, at most 200. */
+@Serializable
+data class ChannelHistoryReply(val channelId: String, val messages: List<MessagePush>)
 
 /** Payload of `muteMember.ok`. */
 @Serializable
@@ -286,6 +294,8 @@ object Operations {
     val unmuteMember = Operation("unmuteMember", MemberRequest.serializer(), Empty.serializer())
     val voteMute = Operation("voteMute", MemberRequest.serializer(), Empty.serializer())
     val removeMember = Operation("removeMember", MemberRequest.serializer(), Empty.serializer())
+    val channelHistory =
+        Operation("channelHistory", ChannelHistoryRequest.serializer(), ChannelHistoryReply.serializer())
 }
 
 /** The default channel of a zone: `<zoneId>.0` (wire-format.md "Channels"). */

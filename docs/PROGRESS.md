@@ -5,6 +5,28 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): M8 history (contract, backend, app)
+Docs PR #75 (contract), backend PR #76 (`m8b-history.main`, merged and deployed), app branch `m8c-history`.
+
+**Done**
+- Decided (open-questions #3): reply quotes come from the server (`replyTo`), so history comes before replies.
+- Backend: every message stored for 24 hours, at most 200 per channel; `channelHistory`; `replyTo` copied into
+  replies (pushes, history, FCM data); `REPLY_NOT_FOUND`.
+- App: `ChatRepository.loadHistory` asks for the messages newer than the newest stored one (`MessageDao.newestMessageId`,
+  event lines left out) and stores them, duplicates dropped by `messageId`. `ChatViewModel` calls it whenever the
+  channel becomes readable: opened, reconnected, or just joined. 125 unit tests pass; builds succeed.
+
+**Tested on production**
+- test_9999 created "History test" and sent two messages; test_9991 opened it, joined, and saw both.
+- test_9991 turned notifications off for it and closed the app; test_9999 sent "While you were away"; no notification
+  arrived, and reopening the channel showed the message (from history).
+
+**Next**
+- M5 replies: long-press → Reply, send `replyOf`, show the `replyTo` quote (stored with the message), `REPLY_NOT_FOUND`.
+
+**Notes**
+- Messages sent before the backend deploy (2026-12-24 ~22:00) were never stored on the server, so they have no history.
+
 ## 2026-12-24 (night): M6b backend, M6c moderation in the app
 Backend PR #75 (`m6b-moderation.main`, merged and deployed); app branch `m6c-moderation`.
 
