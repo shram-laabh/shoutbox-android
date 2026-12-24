@@ -1,51 +1,75 @@
 package com.shoutboxapp.shoutbox.viewmodels
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shoutboxapp.shoutbox.data.ChannelAccess
+import com.shoutboxapp.shoutbox.data.ChannelRepository
 import com.shoutboxapp.shoutbox.data.ChatRepository
 import com.shoutboxapp.shoutbox.data.MAX_MESSAGE_LENGTH
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
-import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
+import com.shoutboxapp.shoutbox.data.channelAccess
+import com.shoutboxapp.shoutbox.data.remote.v2.ChannelInfo
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
 import com.shoutboxapp.shoutbox.data.remote.v2.messageRes
+import com.shoutboxapp.shoutbox.data.remote.v2.zoneOfDefaultChannel
 import com.shoutboxapp.shoutbox.screenstates.ChatState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * State and actions for the chat screen. The connection and login are looked after by
- * [SessionViewModel]; this one only reads and sends messages.
- *
- * Until the channel screens (M4e) it shows the default channel of the current zone.
+ * State and actions for one channel's chat. Which channel comes from the navigation route
+ * ([CHANNEL_ID]). The connection and login are looked after by [SessionViewModel].
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ChatViewModel @Inject constructor(
+    savedState: SavedStateHandle,
     private val chat: ChatRepository,
-    private val session: SessionManager,
+    channels: ChannelRepository,
+    session: SessionManager,
 ) : ViewModel() {
+
+    val channelId: String = checkNotNull(savedState[CHANNEL_ID]) { "No channelId in the route" }
 
     private val sending = MutableStateFlow(false)
 
-    private val messages = session.zone
-        .map { it?.defaultChannelId }
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else chat.messages(id) }
+    /** For a default channel, its zone (for the name); none for a custom channel. */
+    private val defaultZone = zoneOfDefaultChannel(channelId)?.let(channels::zone) ?: flowOf(null)
 
-    val state: StateFlow<ChatState> = combine(messages, session.isReady, sending) { messages, ready, isSending ->
-        ChatState(chatHistory = messages, isConnected = ready, sending = isSending)
+    private val channelInfo = combine(channels.channel(channelId), defaultZone, session.zone) { channel, zone, current ->
+        val isDefault = zoneOfDefaultChannel(channelId) != null
+        Header(
+            isDefault = isDefault,
+            // The current zone's name comes with the login, before the zones table has it.
+            name = if (isDefault) zone?.name ?: current?.zoneName?.takeIf { current.defaultChannelId == channelId }
+            else channel?.name,
+            memberCount = channel?.memberCount?.takeIf { channel.kind == ChannelInfo.KIND_CUSTOM || it > 0 },
+            access = channelAccess(channelId, channel, current),
+        )
+    }
+
+    val state: StateFlow<ChatState> = combine(
+        chat.messages(channelId), session.isReady, sending, channelInfo,
+    ) { messages, ready, isSending, header ->
+        ChatState(
+            chatHistory = messages,
+            isConnected = ready,
+            sending = isSending,
+            isDefaultChannel = header.isDefault,
+            name = header.name,
+            memberCount = header.memberCount,
+            access = header.access,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatState())
 
     private val _draft = MutableStateFlow("")
@@ -63,12 +87,10 @@ class ChatViewModel @Inject constructor(
 
     fun send() {
         val text = _draft.value
-        if (text.isBlank() || sending.value) return
+        if (text.isBlank() || sending.value || state.value.access != ChannelAccess.CAN_SEND) return
         sending.value = true
         viewModelScope.launch {
-            val channelId = session.zone.value?.defaultChannelId
-            val result = if (channelId == null) V2Result.Failed(V2Error.NotConnected) else chat.send(channelId, text)
-            when (result) {
+            when (val result = chat.send(channelId, text)) {
                 is V2Result.Ok -> _draft.update { if (it == text) "" else it }
                 is V2Result.Failed -> showError(result.error.messageRes())
             }
@@ -82,5 +104,12 @@ class ChatViewModel @Inject constructor(
 
     private fun showError(@StringRes message: Int) {
         _error.value = message
+    }
+
+    private data class Header(val isDefault: Boolean, val name: String?, val memberCount: Int?, val access: ChannelAccess)
+
+    companion object {
+        /** The navigation argument with the channel's id (see Routes.channel). */
+        const val CHANNEL_ID = "channelId"
     }
 }

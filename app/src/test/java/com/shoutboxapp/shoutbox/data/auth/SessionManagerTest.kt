@@ -36,10 +36,18 @@ class SessionManagerTest {
 
     private val savedSession = StoredSession(accessToken = "access-1", userId = "1234", username = "asha")
 
+    /** What the device "reads" when the location is refreshed; null = keep the current one. */
+    private var nextReading: LatLng? = null
+    private var refreshes = 0
+
     private fun TestScope.newManager(): SessionManager {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val client = V2Client(transport, scope, replyTimeoutMs = 5_000, log = { logged += it })
-        return SessionManager(client, store, firebase, location, fcmToken, scope, waitMs = 15_000, log = { logged += it })
+        return SessionManager(
+            client, store, firebase, location, fcmToken, scope,
+            refreshLocation = { refreshes++; nextReading?.let { location.value = it } },
+            waitMs = 15_000, log = { logged += it },
+        )
     }
 
     // ---- Playing the server ----
@@ -259,6 +267,24 @@ class SessionManagerTest {
         replyOk(1, loginReply(zoneId = "z2"))
         assertEquals("z2", manager.zone.value?.zoneId)
         assertEquals(LatLng(19.0, 72.8), manager.loginLocation.value)
+    }
+
+    @Test
+    fun `the first login after start reads the location again, a reconnect doesn't`() = runTest {
+        store.saved = savedSession
+        nextReading = LatLng(19.0, 72.8) // moved while the app was in the background; not read yet
+        val manager = newManager()
+        manager.start()
+        runCurrent()
+        assertEquals(1, refreshes)
+        assertEquals("19.0", payloadField(0, "lat"))
+        replyOk(0, loginReply())
+
+        transport.isConnected.value = false
+        runCurrent()
+        transport.isConnected.value = true
+        runCurrent()
+        assertEquals(1, refreshes)
     }
 
     @Test

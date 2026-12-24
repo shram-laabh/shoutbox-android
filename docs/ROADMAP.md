@@ -74,7 +74,7 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
   drops the old zone's custom channels; FCM only for channels with notifications on, with `channelName`
 - [x] **M4d (app)** Data layer: v2 classes for the new operations and pushes; Room: channels and zones tables, messages
   by `channelId`, cap 1,000 → 10,000; `ChannelRepository`; chat sends to the zone's default channel until M4e
-- [ ] **M4e (app)** Channel list screen (zone name in the top bar, default channel first, member counts, live
+- [x] **M4e (app)** Channel list screen (zone name in the top bar, default channel first, member counts, live
   updates); per-channel chat screen; old zones and removed channels read-only
 - [ ] **M4f (app)** Create channel (name rules, errors), join / leave, delete (creator only), members list
   (custom channels; a count for the default channel), notification switch per channel

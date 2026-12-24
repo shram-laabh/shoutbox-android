@@ -25,7 +25,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M4d, 2026-12-24: protocol v2 with zones and channels, data layer)
+## Current architecture (after M4e, 2026-12-24: protocol v2 with zones and channels, channel screens)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
@@ -36,9 +36,12 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   auth interfaces; everything else uses `@Inject constructor`.
 - `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (session
   state, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
-  (`Routes`: `launch`, `login`, `username`, `chat`). `FollowSession` navigates whenever the session state changes
-  (signed out → login, no username → username, else chat) and clears the back stack. Each screen gets its own
-  ViewModel with `hiltViewModel()` (`LoginViewModel`, `UsernameViewModel`, `ChatViewModel`).
+  (`Routes`: `launch`, `login`, `username`, `channels`, `channel/{channelId}`). `FollowSession` navigates whenever the
+  session state changes (signed out → login, no username → username, else channels) and clears the back stack; an
+  open channel counts as part of `channels`. Each screen gets its own ViewModel with `hiltViewModel()`
+  (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
+  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"), `ChatAppScreen` (one
+  channel; read-only notice from `data/ChannelAccess` when sending isn't possible).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
     backoff, `reconnectNow`, exposes `isConnected` / `incoming`.
@@ -51,15 +54,16 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     username rules), `SessionManager` (connects only while started + signed in; `tokenAuth` on every connection,
     `TOKEN_INVALID` → Firebase ID token → `userAuth`, else signed out; retries; `completeSignIn`, `setUsername`,
     `logout`, `updateFcmToken`; `state` + `isReady`; `zone` from the login reply; `loginLocation` = the location
-    sent at login, reused on every reconnect until the next `start()`, so the zone stays put while the app is open), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
+    sent at login, reused on every reconnect until the next `start()`, so the zone stays put while the app is open;
+    the first login after `start()` waits up to 5 s for a fresh reading via `refreshLocation`), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
     Android Keystore key, excluded from backups), `FirebaseIdTokens`.
   - `ChatRepository`: `send(channelId, text)` (saves our message with the server's id and time), saves `message`
     pushes and FCM data (`messageFromFcmData`), keeps the newest 10,000 messages, clears them on logout.
     `messages(channelId)` reads Room (single source of truth); duplicates are dropped by `messageId`.
   - `ChannelRepository`: `listChannels` on every login (stored via `ChannelDao.replaceZone`), channel pushes keep the
     stored list current, create / join / leave / delete / members / notifications. Old zones and removed channels
-    stay stored (read-only) so their messages stay readable; cleared on logout. `ChatViewModel` shows the current
-    zone's default channel until the channel screens (M4e).
+    stay stored (read-only) so their messages stay readable; cleared on logout.
+  - `ChannelAccess.kt`: `channelAccess(channelId, channel, currentZone)` = can send, or why not.
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
   - `local/AppDatabase`: one Room DB, file `notification_database`, v5: `messages` (`MessageEntity`, primary key
@@ -72,7 +76,8 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,
-  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`. Shared fakes: `data/remote/FakeTransport`,
+  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`, `data/ChannelAccessTest`,
+  `viewmodels/ChannelListStateTest`. Shared fakes: `data/remote/FakeTransport`,
   `data/auth/FakeAuth.kt`. `AppMainUiTest` (instrumented) is old v1-era and needs rewriting.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
