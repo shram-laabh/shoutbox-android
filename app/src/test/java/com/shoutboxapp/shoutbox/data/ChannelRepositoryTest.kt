@@ -50,6 +50,8 @@ class ChannelRepositoryTest {
         override fun zones(): Flow<List<ZoneEntity>> = zones.map { it.values.sortedByDescending(ZoneEntity::lastSeenAt) }
         override fun channelsOf(zoneId: String): Flow<List<ChannelEntity>> =
             channels.map { all -> all.values.filter { it.zoneId == zoneId } }
+        override fun zone(zoneId: String) = zones.map { it[zoneId] }
+        override fun channelsWithMessages() = channels.map { all -> all.values.filter { it.channelId in withMessages } }
         override suspend fun channel(channelId: String) = channels.value[channelId]
         override fun channelFlow(channelId: String) = channels.map { it[channelId] }
         override suspend fun channelsOfNow(zoneId: String) = channels.value.values.filter { it.zoneId == zoneId }

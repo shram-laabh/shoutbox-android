@@ -70,4 +70,33 @@
     <string name="chat_logout_confirm_title">Log out?</string>
     <string name="chat_logout_confirm_body">To sign in again you\'ll need your phone number and a new SMS code.</string>
     <string name="cancel">Cancel</string>
+
+    <!-- Channel list (M4e) -->
+    <string name="channels_finding_zone">Finding your area…</string>
+    <string name="channels_default_subtitle">Everyone in this area</string>
+    <string name="channels_earlier_area">An area you were in before</string>
+    <string name="channels_earlier_area_seen">Last here %1$s</string>
+    <string name="channels_previous">Previous areas</string>
+    <string name="channels_previous_hint">Read only: you can send only in the area you\'re in.</string>
+    <string name="channels_none_custom">No other channels here yet.</string>
+    <plurals name="channels_members">
+        <item quantity="one">%d member</item>
+        <item quantity="other">%d members</item>
+    </plurals>
+    <string name="channels_joined">Joined</string>
+    <string name="channels_you_created">You created it</string>
+    <string name="channels_you_took_over">You took it over</string>
+    <string name="channels_created_by">by %1$s</string>
+    <string name="channels_deleted">Deleted</string>
+    <string name="channels_expired">Expired</string>
+    <string name="channels_gone">No longer exists</string>
+
+    <!-- Channel chat (M4e) -->
+    <string name="chat_back">Back</string>
+    <string name="chat_channel">Channel</string>
+    <string name="chat_readonly_old_zone">This channel is in an area you were in before. You can read it, but not send.</string>
+    <string name="chat_readonly_deleted">This channel was deleted.</string>
+    <string name="chat_readonly_expired">This channel expired (4 hours without messages).</string>
+    <string name="chat_readonly_gone">This channel no longer exists.</string>
+    <string name="chat_readonly_not_joined">Join this channel to send messages.</string>
 </resources>

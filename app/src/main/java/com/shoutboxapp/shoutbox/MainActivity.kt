@@ -1,6 +1,7 @@
 package com.shoutboxapp.shoutbox
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -17,16 +18,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.location.LocationProvider
+import com.shoutboxapp.shoutbox.screens.ChannelListScreen
 import com.shoutboxapp.shoutbox.screens.ChatAppScreen
 import com.shoutboxapp.shoutbox.screens.LaunchScreen
 import com.shoutboxapp.shoutbox.screens.LoginScreen
 import com.shoutboxapp.shoutbox.screens.UsernameScreen
 import com.shoutboxapp.shoutbox.ui.theme.ShoutboxTheme
+import com.shoutboxapp.shoutbox.viewmodels.ChatViewModel
 import com.shoutboxapp.shoutbox.viewmodels.SessionViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -35,14 +40,23 @@ object Routes {
     const val LAUNCH = "launch"
     const val LOGIN = "login"
     const val USERNAME = "username"
-    const val CHAT = "chat"
+    const val CHANNELS = "channels"
 
-    /** The screen for [state]: signed out → login, no username yet → username, else chat. */
+    /** One channel's chat; the argument is [ChatViewModel.CHANNEL_ID]. */
+    const val CHANNEL = "channel/{${ChatViewModel.CHANNEL_ID}}"
+
+    fun channel(channelId: String) = "channel/${Uri.encode(channelId)}"
+
+    /** The screen for [state]: signed out → login, no username yet → username, else the channel list. */
     fun forSession(state: SessionState): String? = when (state) {
         SessionState.Loading -> null
         SessionState.SignedOut -> LOGIN
-        is SessionState.SignedIn -> if (state.username == null) USERNAME else CHAT
+        is SessionState.SignedIn -> if (state.username == null) USERNAME else CHANNELS
     }
+
+    /** Whether [route] is part of [target]'s screens (a channel's chat belongs to the channel list). */
+    fun isWithin(route: String?, target: String): Boolean =
+        route == target || (target == CHANNELS && route == CHANNEL)
 }
 
 /** `@AndroidEntryPoint` lets Hilt supply the ViewModels and the injected fields below. */
@@ -98,7 +112,18 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.LAUNCH) { LaunchScreen() }
                         composable(Routes.LOGIN) { LoginScreen() }
                         composable(Routes.USERNAME) { UsernameScreen() }
-                        composable(Routes.CHAT) { ChatAppScreen(onLogout = sessionViewModel::logout) }
+                        composable(Routes.CHANNELS) {
+                            ChannelListScreen(
+                                onOpenChannel = { navController.navigate(Routes.channel(it)) },
+                                onLogout = sessionViewModel::logout,
+                            )
+                        }
+                        composable(
+                            Routes.CHANNEL,
+                            arguments = listOf(navArgument(ChatViewModel.CHANNEL_ID) { type = NavType.StringType }),
+                        ) {
+                            ChatAppScreen(onBack = { navController.popBackStack() })
+                        }
                     }
                 }
             }
@@ -114,7 +139,8 @@ class MainActivity : ComponentActivity() {
         val session by sessionViewModel.state.collectAsStateWithLifecycle()
         LaunchedEffect(session) {
             val target = Routes.forSession(session) ?: return@LaunchedEffect
-            if (navController.currentDestination?.route == target) return@LaunchedEffect
+            // Also after a rotation: an open channel stays open.
+            if (Routes.isWithin(navController.currentDestination?.route, target)) return@LaunchedEffect
             navController.navigate(target) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true

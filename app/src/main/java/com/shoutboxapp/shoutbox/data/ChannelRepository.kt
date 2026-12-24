@@ -61,6 +61,11 @@ class ChannelRepository(
 
     fun channel(channelId: String): Flow<ChannelEntity?> = dao.channelFlow(channelId)
 
+    fun zone(zoneId: String): Flow<ZoneEntity?> = dao.zone(zoneId)
+
+    /** Channels (any zone) with stored messages. */
+    fun channelsWithMessages(): Flow<List<ChannelEntity>> = dao.channelsWithMessages()
+
     init {
         scope.launch {
             // Each new login (ready again, possibly in a new zone) refreshes the list.

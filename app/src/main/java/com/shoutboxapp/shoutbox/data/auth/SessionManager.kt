@@ -35,6 +35,7 @@ private const val TAG = "SessionManager"
 private const val DEFAULT_WAIT_MS = 15_000L
 private const val RETRY_START_MS = 2_000L
 private const val RETRY_MAX_MS = 60_000L
+private const val LOCATION_REFRESH_MS = 5_000L
 
 /** Who is logged in, as far as the app knows. */
 sealed interface SessionState {
@@ -90,6 +91,8 @@ class SessionManager(
     private val location: StateFlow<LatLng?>,
     private val fcmToken: StateFlow<String?>,
     scope: CoroutineScope,
+    /** Reads the device location again (into [location]); called before the first login after [start]. */
+    private val refreshLocation: suspend () -> Unit = {},
     private val waitMs: Long = DEFAULT_WAIT_MS,
     private val log: (String) -> Unit = { Log.d(TAG, it) },
 ) {
@@ -159,8 +162,7 @@ class SessionManager(
             _state.first { it != SessionState.Loading }
             withTimeoutOrNull(waitMs) { client.isConnected.first { it } }
                 ?: return SignInResult.Failed(V2Error.NotConnected)
-            val loc = withTimeoutOrNull(waitMs) { location.filterNotNull().first() }
-                ?: return SignInResult.NoLocation
+            val loc = withTimeoutOrNull(waitMs) { locationForLogin() } ?: return SignInResult.NoLocation
             return login(loc)
         } finally {
             signingIn.value = false
@@ -204,7 +206,7 @@ class SessionManager(
         var retryMs = RETRY_START_MS
         // No saved session: a first sign-in is in progress, and completeSignIn sends userAuth itself.
         while (session != null) {
-            val loc = location.filterNotNull().first()
+            val loc = locationForLogin()
             val result = login(loc)
             if (!result.worthRetrying) {
                 if (result !is SignInResult.Ok) log("Login failed: $result")
@@ -214,6 +216,17 @@ class SessionManager(
             delay(retryMs)
             retryMs = (retryMs * 2).coerceAtMost(RETRY_MAX_MS)
         }
+    }
+
+    /**
+     * The location to log in with: the pinned [loginLocation] on a reconnect; otherwise (first login after [start])
+     * a fresh reading, waiting up to 5 s for it, so a user who moved while the app was in the background gets the new
+     * zone. Falls back to the last known location.
+     */
+    private suspend fun locationForLogin(): LatLng {
+        _loginLocation.value?.let { return it }
+        withTimeoutOrNull(LOCATION_REFRESH_MS) { refreshLocation() }
+        return location.filterNotNull().first()
     }
 
     private suspend fun login(fresh: LatLng): SignInResult = loginMutex.withLock {

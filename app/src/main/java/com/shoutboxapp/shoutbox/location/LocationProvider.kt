@@ -11,6 +11,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,6 +21,8 @@ data class LatLng(val latitude: Double, val longitude: Double)
  * Reads the device location. It never asks for permission itself; MainActivity does that,
  * because only an Activity can show the permission dialog.
  */
+private const val CURRENT_FIX_TIMEOUT_MS = 4_000L
+
 @Singleton
 class LocationProvider @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -34,9 +37,12 @@ class LocationProvider @Inject constructor(
     suspend fun currentLocation(): LatLng? {
         if (!hasPermission()) return null
         return try {
-            // The last known location is instant; only ask for a fresh fix if there isn't one.
-            val location = client.lastLocation.await()
-                ?: client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token).await()
+            // A current fix, since the zone depends on it (the last known location isn't updated unless an app is
+            // asking for locations, so it can be from before the user moved). Falls back to the last known one.
+            val location = withTimeoutOrNull(CURRENT_FIX_TIMEOUT_MS) {
+                client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                    .await()
+            } ?: client.lastLocation.await()
             location?.let { LatLng(it.latitude, it.longitude) }
         } catch (e: Exception) {
             Log.w("LocationProvider", "Location lookup failed", e)

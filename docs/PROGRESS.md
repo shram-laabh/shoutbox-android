@@ -5,6 +5,35 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): M4e, channel list and per-channel chat
+Branch `m4e-channel-screens`. Merged today: #66 (M4d).
+
+**Done**
+- Channel list is the home screen after login (`ChannelListScreen`, route `channels`): zone name in the top bar
+  ("Nearby" for a default zone), the default channel first, then custom channels with member counts, creator and
+  joined/removed labels; kept live from Room. "Previous areas" lists earlier zones' channels that still have messages.
+- Per-channel chat (route `channel/{channelId}`): back arrow, channel/zone name, member count. Sending only when the
+  channel is in the current zone, exists and is joined (`ChannelAccess`); otherwise a notice says why (earlier area,
+  deleted, expired, gone, not joined). Rotating keeps an open channel open.
+- Fix: coming back from the background now logs in with a fresh location. Before, the login used the old reading
+  (it ran before the refresh finished, and Android's "last known location" isn't updated unless an app asks), so
+  the zone never changed. `SessionManager` waits up to 5 s for a fresh reading on the first login after `start()`;
+  `LocationProvider` asks for a current fix first.
+- Checked on production: Delhi → Mumbai on emulator-5554 gave a new zone (1 member) with the Delhi channel under
+  "Previous areas", readable and not sendable.
+- Unit tests: 101, all passing (new `ChannelAccessTest`, `ChannelListStateTest`, fresh-location test).
+
+**Next**
+- M4f: create channel, join / leave, delete, members list, notification switch.
+
+**Notes**
+- The emulator ignores `emu geo fix` for the fused location. What works:
+  `adb shell appops set com.android.shell android:mock_location allow`, then
+  `adb shell cmd location providers add-test-provider gps` (and `network`), `set-test-provider-enabled <p> true`,
+  `set-test-provider-location <p> --location <lat>,<lng>`. emulator-5554 is left on such a test location (Delhi).
+
+---
+
 ## 2026-12-24 (night): M4d, channels data layer (app)
 Branch `m4d-channels-data`. Merged today: #65 (M4a wire format), backend #72 (M4b zones), backend #73 (M4c channels).
 

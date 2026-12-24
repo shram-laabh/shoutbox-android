@@ -53,5 +53,6 @@ object AuthModule {
         location = locations.latest,
         fcmToken = fcmTokens.token,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        refreshLocation = { locations.refresh() },
     )
 }

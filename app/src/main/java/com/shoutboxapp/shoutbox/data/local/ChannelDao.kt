@@ -24,6 +24,13 @@ interface ChannelDao {
     @Query("SELECT * FROM channels WHERE zoneId = :zoneId ORDER BY kind = 'default' DESC, createdAt DESC, channelId DESC")
     fun channelsOf(zoneId: String): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM zones WHERE zoneId = :zoneId")
+    fun zone(zoneId: String): Flow<ZoneEntity?>
+
+    /** Channels of every zone that have at least one stored message (for "Previous areas"). */
+    @Query("SELECT * FROM channels WHERE EXISTS(SELECT 1 FROM messages WHERE messages.channelId = channels.channelId)")
+    fun channelsWithMessages(): Flow<List<ChannelEntity>>
+
     @Query("SELECT * FROM channels WHERE channelId = :channelId")
     suspend fun channel(channelId: String): ChannelEntity?
 
