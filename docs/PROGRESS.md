@@ -5,6 +5,27 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (night): blocking decided (open-questions 12–15, 19, 23)
+Branch `docs-blocking-decisions`, docs only.
+
+**Done**
+- #12: two kinds of blocking: a personal block (app-only at first) and the spec's moderation mute; plus removal
+  of a member by a custom channel's creator (new, #23).
+- #13: one vote per voter per target, voters in the same zone, a fixed 5 votes within 10 minutes.
+- #14: the muted user is told (push, `MUTED` error, `mutedUntil` in `listChannels`); others in the channel see a line
+  in the chat and a mark in the members list; the creator can unmute early.
+- #15: default-channel votes and mutes are per zone.
+- #19: `joinedAt` and `mutedUntil` stored separately; a mute moves `joinedAt` to the mute's end on purpose (penalty).
+- #23: a removed member can't rejoin while the channel exists, is told, keeps their messages read-only; a promoted
+  creator can remove too.
+- ROADMAP: M6 unblocked and split into M6a (personal block, app), M6b (backend + contract), M6c (app moderation).
+
+**Next**
+- M6a (app-only, no backend wait), then M6b and M6c.
+- Owner: start the new Play developer account early (the closed test takes weeks).
+
+---
+
 ## 2026-12-24 (evening): M4g, notification tap opens its channel
 Branch `m4g-open-channel-from-notification`; backend branch `notification-channel-id.main`.
 
