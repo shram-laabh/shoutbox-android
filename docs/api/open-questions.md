@@ -79,13 +79,22 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
    - **The default channel is listed first.**
    - **Zone in replies:** `zoneId`, `kind` (`default` or `defined`) and `zoneName` (defined zones only). The app shows
      "Nearby" for default zones. Place names for default zones: #22.
-8. **OPEN: Server-initiated channel events.** Does the server push events for:
-   - channel expired (4h inactivity)?
-   - channel deleted by its creator?
-   - you were promoted to creator?
-   - member joined or left (for member counts)?
-
-   Without these the client must poll `list channel`.
+8. **DECIDED (2026-12-24): Channel events and member lists.** Events go over the existing WebSocket, as pushes (no
+   `requestId`), only to users whose app is open; none of them is sent as an FCM notification. No REST for this: a
+   request on the open, logged-in connection costs less than a REST call, and REST can't announce anything (REST may
+   come later for large downloads such as history or images).
+   - **Channel created** → pushed to everyone in the zone, so the channel list stays current (#7).
+   - **Channel expired** (4 h without messages) → pushed to everyone in the zone; the app removes it from the list.
+   - **Channel deleted by its creator** → pushed to everyone in the zone; its members also see "This channel was
+     deleted".
+   - **You became the creator** (the previous creator left) → pushed to the new creator only.
+   - **Members, custom channels:** `channelMembers(channelId)` request returns the full list with usernames (the app
+     asks when a channel or its member list is opened); `memberJoined` / `memberLeft` pushes with the username go to
+     that channel's members whose app is open, so a list on screen stays current. "Left" means leaving the channel
+     (Leave, moving zone (#6), removed), not closing the app. No "online now" status (privacy).
+   - **Members, default channel:** a count only ("38 people nearby"), no names: everyone in the zone is in it, so a
+     name list would show strangers who is near them, and could be very long.
+   - **Channel list** carries member counts, refreshed at each app open.
 9. **OPEN: Joined channels on reconnect.** After a reconnect or app restart, does the server return the user's current joined channels (from `channel_vector`), or must the client re-join?
 10. **OPEN: Default channel.** Is every user automatically in their zone's default channel?
 11. **OPEN: Create-channel limits.** What is the error when the creator already has 2 channels, or when the zone has no free IDs (256 max)? Are there limits on channel name length or characters?
