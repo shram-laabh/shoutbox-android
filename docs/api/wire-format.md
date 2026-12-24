@@ -374,6 +374,8 @@ by `messageId` and doesn't show it twice. The sender's `sendMessage.ok` is alway
   `channelName`, `senderId`, `senderUsername`, `text`, `timestamp`, and `replyOf` only when set), plus a separate
   notification (title = `senderUsername · channelName`, or just the sender's username for the default channel;
   body = text). `channelName` is empty for the default channel. The app drops duplicates by `messageId`.
+- The separate notification push carries `channelId` and `channelName` in its data (nothing else). Android hands
+  them to the app when the notification is tapped, and the app opens that channel.
 
 ### History (later priority)
 Planned, not built yet (open-questions #3): the server keeps the last 24 hours, up to 200 messages per channel, and the

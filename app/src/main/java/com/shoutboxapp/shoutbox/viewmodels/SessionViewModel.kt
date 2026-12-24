@@ -7,7 +7,9 @@ import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.location.LocationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -24,6 +26,20 @@ class SessionViewModel @Inject constructor(
 ) : ViewModel() {
 
     val state: StateFlow<SessionState> = session.state
+
+    private val _openChannel = MutableStateFlow<OpenChannel?>(null)
+    /** A channel to open once the user is in (from a tapped notification); see [onChannelOpened]. */
+    val openChannel: StateFlow<OpenChannel?> = _openChannel.asStateFlow()
+
+    /** A notification was tapped (wire-format.md: its data carries `channelId` and `channelName`). */
+    fun onNotificationTapped(channelId: String?, channelName: String?) {
+        if (channelId.isNullOrBlank()) return
+        _openChannel.value = OpenChannel(channelId, channelName?.takeIf { it.isNotBlank() })
+    }
+
+    fun onChannelOpened() {
+        _openChannel.value = null
+    }
 
     init {
         fcmTokens.ensure()
@@ -51,3 +67,6 @@ class SessionViewModel @Inject constructor(
         viewModelScope.launch { locations.refresh() }
     }
 }
+
+/** A channel to open, with its name for the title until the channel list has it (null for a default channel). */
+data class OpenChannel(val channelId: String, val name: String?)
