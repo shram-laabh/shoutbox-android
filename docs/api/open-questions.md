@@ -120,15 +120,41 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 
 ## Needed before M4 (Blocking)
 
-12. **OPEN: What "blocking" means.** The spec describes **moderation**: a 30-min mute in a channel, by the creator or by vote in the default channel. Do we *also* want a **personal block** ("hide this user's messages from me")? That could be client-only with no backend work.
-13. **OPEN: Vote dedup.** In the default channel, can one user vote several times against the same target within 10 minutes? The spec has no voter set. Is the threshold `> 5` (6 votes) or `>= 5`?
-14. **OPEN: Blocked-user feedback.** Is a blocked user told they're muted, and until when (so the client can disable input and show a countdown)? What error does `sendMessage` return when muted?
-15. **OPEN: Spec detail.** Is the vote counter per channel or global? `default_channel_block` lives on the User, so a user's votes from one zone would carry into another.
+12. **DECIDED (2026-12-24): Blocking is two separate things.**
+    - **Personal block** ("I don't want to see this person"): from a message (long-press) or the members list. The
+      app hides their messages from me in every channel and zone until I unblock them (Settings → Blocked users).
+      They aren't told. **App-only at first:** the list is kept on the phone, no backend work; it is lost on logout or
+      reinstall, and their messages still cause notifications. Storing it on the server (survives a new phone,
+      server stops pushing their messages to me) can come later.
+    - **Moderation mute** (spec): 30 minutes without sending in one channel; by the creator in a custom channel, by
+      vote in the default channel. Details: #13–15, #19.
+    - **Removal** (new, not in the spec): a custom channel's creator can also remove a member from the channel.
+      Details: #23.
+13. **DECIDED (2026-12-24): Default-channel vote.** One vote per voter per target: the server keeps the set of
+    voters for the current 10-minute window, and a repeat vote changes nothing. Only users in the same zone at that
+    moment can vote, not against themselves and only against someone in that zone. A fixed **5 votes** (`>= 5`)
+    within 10 minutes mutes for 30 minutes; a small zone with fewer than 5 people can't mute anyone, accepted.
+    The voter only sees "Vote recorded", never the count.
+14. **DECIDED (2026-12-24): What a mute looks like.**
+    - The muted user gets a push (`muted`: `channelId`, `mutedUntil`, and whether the creator or a vote did it;
+      voters stay anonymous). The app replaces the input with "You're muted in this channel until 14:35" and turns
+      it back on by itself; reading still works.
+    - `sendMessage` while muted → error `MUTED` with `mutedUntil` (covers a missed push).
+    - `listChannels` carries `mutedUntil` per channel (null if not muted), so a reconnect shows it at once.
+    - **Others in the channel are told:** a line in the chat ("asha was muted for 30 minutes by the creator" /
+      "… by people nearby"), and a "muted" mark in the members list until it ends. An early unmute is announced too.
+    - The creator can unmute early (members list). Muting again during a mute restarts the 30 minutes.
+15. **DECIDED (2026-12-24): Default-channel votes and mutes are per zone.** Votes count toward one zone's default
+    channel and the mute applies only there (voters must be in that zone, #13). In another zone the user can talk.
+    Custom-channel mutes are per channel.
 19. **OPEN: `channel_vector` holds two different times in one field.** Per channel it stores both the user's **join
     time** (used to pick the "second-oldest member" as the new creator when the creator leaves) and their **mute
     expiry** (blocking sets it to now + 30 min; `sendMessage` is rejected while it is in the future). A mute
     overwrites the join time, so after the mute ends the user looks as if they joined 30 minutes after being muted
     and drops in the promotion order. Suggested fix: store two values per channel, `joinedAt` and `mutedUntil`.
+    **DECIDED (2026-12-24):** two separate values, `joinedAt` and `mutedUntil`, **and** a mute deliberately moves
+    `joinedAt` to `mutedUntil`, as a penalty: after a mute the user ranks as if they joined then, so they drop in the
+    creator promotion order. A muted member who becomes creator (e.g. the only one left) stays muted until it ends.
 
 21. **OPEN (from #7, 2026-12-24): Indoor GPS and small defined zones.** Inside buildings the phone's position can be
     off by 30–100 m, so a building drawn tightly at resolution 11 (~57 m cells) would miss people standing in it.
@@ -144,6 +170,11 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
       ("© OpenStreetMap contributors"). Paid OSM-based providers (LocationIQ, OpenCage, Stadia Maps…) or our own
       Nominatim if it grows.
     - The name of a ~2.8 km hexagon is a guess (the nearest locality); it can be wrong near borders.
+
+23. **DECIDED (2026-12-24): Removing a member from a custom channel.** Only the creator (a promoted creator too, same
+    rights) can remove a member. A removed user can't join that channel again for as long as it exists (channels
+    expire after 4 h). They are told ("You were removed from this channel") and keep the messages they already have,
+    read-only. Not for the default channel.
 
 ## Lower priority
 
