@@ -45,6 +45,9 @@ class ChatRepositoryTest {
         override fun latest(channelId: String, limit: Int): Flow<List<MessageEntity>> = rows.map { all ->
             all.filter { it.channelId == channelId }.sortedByDescending { it.timestamp }.take(limit)
         }
+        override suspend fun newestMessageId(channelId: String): String? = rows.value
+            .filter { it.channelId == channelId && it.event == null }
+            .maxByOrNull { it.timestamp }?.messageId
         override suspend fun deleteAllButNewest(keep: Int) {
             rows.value = rows.value.sortedByDescending { it.timestamp }.take(keep)
         }
@@ -227,5 +230,35 @@ class ChatRepositoryTest {
         assertEquals("ravi", lines[0].username)
         assertEquals(500L, lines[0].timestamp)
         assertTrue("the last line is about me", lines[3].isMine)
+    }
+
+    @Test
+    fun `history asks for what's newer than the newest stored message and stores it once`() = runTest {
+        val repository = newRepository()
+        runCurrent()
+        transport.receive(push("m1", time = 100))
+        repository.saveEvent(CHANNEL, "77", "ravi", MessageEntity.EVENT_UNMUTED) // event lines don't count
+
+        val loaded = async { repository.loadHistory(CHANNEL) }
+        runCurrent()
+        val i = transport.sent.indexOfLast { it.contains("\"channelHistory\"") }
+        assertEquals("m1", transport.payloadOf(i)["after"]!!.jsonPrimitive.content)
+        reply(i, """{"channelId":"$CHANNEL","messages":[
+            {"messageId":"m1","channelId":"$CHANNEL","senderId":"77","senderUsername":"ravi","text":"hi","replyOf":null,"timestamp":100},
+            {"messageId":"m2","channelId":"$CHANNEL","senderId":"77","senderUsername":"ravi","text":"missed","replyOf":null,"timestamp":200}]}""")
+        assertTrue(loaded.await() is V2Result.Ok)
+        assertEquals(listOf("m1", "m2"), dao.rows.value.filter { it.event == null }.map { it.messageId }.sorted())
+    }
+
+    @Test
+    fun `history of an empty channel asks for everything`() = runTest {
+        val repository = newRepository()
+        runCurrent()
+        val loaded = async { repository.loadHistory(CHANNEL) }
+        runCurrent()
+        val i = transport.sent.indexOfLast { it.contains("\"channelHistory\"") }
+        assertEquals("null", transport.payloadOf(i)["after"].toString())
+        reply(i, """{"channelId":"$CHANNEL","messages":[]}""")
+        assertTrue(loaded.await() is V2Result.Ok)
     }
 }

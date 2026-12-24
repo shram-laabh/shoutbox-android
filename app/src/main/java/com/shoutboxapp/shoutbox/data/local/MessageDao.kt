@@ -25,6 +25,13 @@ interface MessageDao {
     )
     fun latest(channelId: String, limit: Int): Flow<List<MessageEntity>>
 
+    /** The id of the newest real message (not an event line) of [channelId], or null if none is stored. */
+    @Query(
+        "SELECT messageId FROM messages WHERE channelId = :channelId AND event IS NULL " +
+            "ORDER BY timestamp DESC, messageId DESC LIMIT 1",
+    )
+    suspend fun newestMessageId(channelId: String): String?
+
     /** Keeps only the newest [keep] messages (all channels together). */
     @Query("DELETE FROM messages WHERE messageId NOT IN (SELECT messageId FROM messages ORDER BY timestamp DESC LIMIT :keep)")
     suspend fun deleteAllButNewest(keep: Int)

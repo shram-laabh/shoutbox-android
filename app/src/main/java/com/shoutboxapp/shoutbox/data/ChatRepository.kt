@@ -5,6 +5,8 @@ import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.data.local.MessageDao
 import com.shoutboxapp.shoutbox.data.local.MessageEntity
+import com.shoutboxapp.shoutbox.data.remote.v2.ChannelHistoryReply
+import com.shoutboxapp.shoutbox.data.remote.v2.ChannelHistoryRequest
 import com.shoutboxapp.shoutbox.data.remote.v2.MemberMutedPush
 import com.shoutboxapp.shoutbox.data.remote.v2.MemberPush
 import com.shoutboxapp.shoutbox.data.remote.v2.MessagePush
@@ -39,6 +41,9 @@ const val MAX_MESSAGE_LENGTH = 1000
  * the single source of truth. A message that arrives more than once (our own copy after
  * `sendMessage.ok`, the same message by WebSocket and FCM) is stored once. Past [KEPT] messages, the
  * oldest are deleted.
+ *
+ * Messages missed while the app was closed (or before joining) come from the server's history ([loadHistory]): it
+ * keeps 24 hours, at most 200 per channel (wire-format.md "History").
  *
  * Moderation pushes become lines in the chat ([MessageEntity.event]): someone muted, unmuted or removed.
  */
@@ -106,6 +111,26 @@ class ChatRepository(
                     timestamp = result.value.timestamp,
                 ),
             )
+        }
+        return result
+    }
+
+    /**
+     * Asks the server for [channelId]'s messages newer than the newest one stored here (all it keeps, if none) and
+     * stores them; those already here are skipped by messageId.
+     */
+    suspend fun loadHistory(channelId: String): V2Result<ChannelHistoryReply> {
+        if (session.state.value !is SessionState.SignedIn || !session.isReady.value) {
+            return V2Result.Failed(V2Error.NotConnected)
+        }
+        val after = dao.newestMessageId(channelId)
+        val result = client.call(Operations.channelHistory, ChannelHistoryRequest(channelId, after))
+        when (result) {
+            is V2Result.Ok -> {
+                result.value.messages.forEach { dao.insert(it.toEntity()) }
+                dao.deleteAllButNewest(KEPT)
+            }
+            is V2Result.Failed -> log("channelHistory $channelId failed: ${result.error}")
         }
         return result
     }

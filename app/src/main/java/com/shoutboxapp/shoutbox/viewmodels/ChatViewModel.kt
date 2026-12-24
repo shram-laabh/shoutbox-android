@@ -108,6 +108,16 @@ class ChatViewModel @Inject constructor(
         )
     }
 
+    init {
+        // Missed messages: whenever the channel can be read (opened, reconnected, just joined), ask the server for
+        // the ones newer than what's stored. Old zones and removed channels can't be read on the server.
+        viewModelScope.launch {
+            combine(session.isReady, header) { ready, h -> ready && h.access == ChannelAccess.CAN_SEND }
+                .distinctUntilChanged()
+                .collect { canRead -> if (canRead) chat.loadHistory(channelId) }
+        }
+    }
+
     val state: StateFlow<ChatState> = combine(
         chat.messages(channelId), session.isReady, sending, acting, header,
     ) { messages, ready, isSending, isActing, h ->

@@ -451,4 +451,33 @@ class V2WireTest {
               "memberCount": 11, "reason": "removed"}}"""),
         )
     }
+
+    // ---- History ----
+
+    @Test
+    fun `channelHistory request always carries after`() {
+        assertEncodes(Operations.channelHistory, "r30", ChannelHistoryRequest("c12", "m981"),
+            """{"type": "channelHistory", "requestId": "r30", "payload": {"channelId": "c12", "after": "m981"}}""")
+        assertEncodes(Operations.channelHistory, "r30", ChannelHistoryRequest("c12", null),
+            """{"type": "channelHistory", "requestId": "r30", "payload": {"channelId": "c12", "after": null}}""")
+    }
+
+    @Test
+    fun `channelHistory reply`() = assertEquals(
+        ChannelHistoryReply(
+            "c12",
+            listOf(MessagePush("m990", "c12", "88", "asha_k", "count me in", replyOf = "m981", timestamp = 1769000060000)),
+        ),
+        reply(
+            Operations.channelHistory,
+            """{"type": "channelHistory.ok", "requestId": "r30", "payload": {
+              "channelId": "c12",
+              "messages": [
+                {"messageId": "m990", "channelId": "c12", "senderId": "88", "senderUsername": "asha_k", "text": "count me in",
+                 "replyOf": "m981",
+                 "replyTo": {"messageId": "m981", "senderId": "1234", "senderUsername": "chaiwala42", "text": "hi"},
+                 "timestamp": 1769000060000}
+              ]}}""",
+        ),
+    )
 }
