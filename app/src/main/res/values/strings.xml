@@ -133,4 +133,39 @@
     <string name="blocked_explain">You don\'t see messages from these people. The list is kept on this phone only and is cleared when you log out.</string>
     <string name="blocked_none">You haven\'t blocked anyone.</string>
     <string name="blocked_unblock">Unblock</string>
+
+    <!-- Moderation (M6c) -->
+    <string name="error_muted">You\'re muted in this channel for now.</string>
+    <string name="error_custom_channel_only">That only works in channels people created.</string>
+    <string name="error_default_channel_only">That only works in the area\'s main channel.</string>
+    <string name="error_user_not_in_channel">They aren\'t in this channel any more.</string>
+    <string name="error_user_not_in_zone">They aren\'t in this area right now.</string>
+    <string name="error_cannot_target_self">You can\'t do that to yourself.</string>
+    <string name="error_removed_from_channel">The channel\'s creator removed you from it.</string>
+    <string name="chat_muted_until">You\'re muted here until %1$s.</string>
+    <string name="chat_readonly_removed">The channel\'s creator removed you. You can read what\'s here, but not join again.</string>
+    <string name="channels_removed_you">You were removed</string>
+    <string name="chat_members_muted">muted until %1$s</string>
+    <string name="member_options">Options for %1$s</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="remove">Remove</string>
+    <string name="vote">Vote</string>
+    <string name="mute_user">Mute %1$s</string>
+    <string name="vote_user">Vote to mute %1$s</string>
+    <string name="mute_title">Mute %1$s?</string>
+    <string name="mute_body">They can\'t send messages in this channel for 30 minutes. Everyone in the channel will see that they were muted.</string>
+    <string name="remove_title">Remove %1$s?</string>
+    <string name="remove_body">They\'re taken out of this channel and can\'t join it again. Everyone in the channel will see it.</string>
+    <string name="vote_title">Vote to mute %1$s?</string>
+    <string name="vote_body">If 5 people in this area vote within 10 minutes, they can\'t send here for 30 minutes. Nobody sees who voted.</string>
+    <string name="vote_counted">Vote recorded.</string>
+    <string name="event_muted">%1$s was muted by the creator until %2$s</string>
+    <string name="event_vote_muted">%1$s was muted by votes until %2$s</string>
+    <string name="event_unmuted">%1$s was unmuted</string>
+    <string name="event_removed">%1$s was removed from the channel</string>
+    <string name="event_muted_you">You were muted by the creator until %1$s</string>
+    <string name="event_vote_muted_you">You were muted by votes until %1$s</string>
+    <string name="event_unmuted_you">You were unmuted</string>
+    <string name="event_removed_you">You were removed from the channel</string>
 </resources>

@@ -37,6 +37,13 @@ fun ErrorCode.messageRes(): Int = when (this) {
     ErrorCode.NOT_CREATOR -> R.string.error_not_creator
     ErrorCode.CANNOT_LEAVE_DEFAULT -> R.string.error_cannot_leave_default
     ErrorCode.CANNOT_DELETE_DEFAULT -> R.string.error_cannot_delete_default
+    ErrorCode.MUTED -> R.string.error_muted
+    ErrorCode.CUSTOM_CHANNEL_ONLY -> R.string.error_custom_channel_only
+    ErrorCode.DEFAULT_CHANNEL_ONLY -> R.string.error_default_channel_only
+    ErrorCode.USER_NOT_IN_CHANNEL -> R.string.error_user_not_in_channel
+    ErrorCode.USER_NOT_IN_ZONE -> R.string.error_user_not_in_zone
+    ErrorCode.CANNOT_TARGET_SELF -> R.string.error_cannot_target_self
+    ErrorCode.REMOVED_FROM_CHANNEL -> R.string.error_removed_from_channel
     ErrorCode.INTERNAL -> R.string.error_server
     ErrorCode.BAD_REQUEST,
     ErrorCode.NOT_AUTHENTICATED,

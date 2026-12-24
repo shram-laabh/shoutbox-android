@@ -77,7 +77,7 @@ class V2Client(
 
     private fun <Reply> readReply(op: Operation<*, Reply>, frame: Frame): V2Result<Reply> {
         if (frame.isError) {
-            return V2Result.Failed(V2Error.Server(ErrorCode.fromWire(frame.code), frame.message))
+            return V2Result.Failed(V2Error.Server(ErrorCode.fromWire(frame.code), frame.message, frame.mutedUntil))
         }
         if (frame.type != op.okType) {
             log("Reply to ${op.type} has type ${frame.type}")

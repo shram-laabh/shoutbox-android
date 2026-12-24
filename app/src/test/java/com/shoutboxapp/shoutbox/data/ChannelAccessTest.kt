@@ -40,4 +40,8 @@ class ChannelAccessTest {
     @Test
     fun `before login nothing can be sent`() =
         assertEquals(ChannelAccess.UNKNOWN_ZONE, channelAccess(here.defaultChannelId, null, null))
+
+    @Test
+    fun `a channel I was removed from is read only, not joinable`() =
+        assertEquals(ChannelAccess.REMOVED, channelAccess("c5", custom(joined = false).copy(removedFromChannel = true), here))
 }

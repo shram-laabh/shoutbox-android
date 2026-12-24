@@ -70,12 +70,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoutboxapp.shoutbox.R
 import com.shoutboxapp.shoutbox.data.ChannelAccess
+import com.shoutboxapp.shoutbox.data.local.MessageEntity
 import com.shoutboxapp.shoutbox.data.remote.v2.ChannelMember
 import com.shoutboxapp.shoutbox.screenstates.ChatMessage
 import com.shoutboxapp.shoutbox.screenstates.ChatState
 import com.shoutboxapp.shoutbox.screenstates.MembersState
 import com.shoutboxapp.shoutbox.viewmodels.ChatViewModel
 import kotlinx.coroutines.launch
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -92,8 +94,9 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
     var menuOpen by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     val blockedIds by viewModel.blockedIds.collectAsStateWithLifecycle()
-    // Someone to block, once confirmed: from a message's long-press menu or the members list.
-    var blockTarget by remember { mutableStateOf<BlockTarget?>(null) }
+    // Someone to block, mute, remove or vote against, once confirmed: from a message's long-press menu or the
+    // members list.
+    var target by remember { mutableStateOf<Target?>(null) }
 
     if (closed) LaunchedEffect(Unit) { onBack() }
 
@@ -195,6 +198,17 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                         modifier = Modifier.testTag("JoinButton"),
                     ) { Text(stringResource(R.string.chat_join)) }
                 }
+            } else if (notice == null && uiState.isMuted) {
+                Text(
+                    stringResource(R.string.chat_muted_until, formatTime(uiState.mutedUntil!!)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(16.dp)
+                        .testTag("MutedNotice"),
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
             } else if (notice != null) {
                 Text(
                     stringResource(notice),
@@ -255,7 +269,20 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
             ) {
                 // The key lets Compose keep each row in place when new messages arrive.
                 items(uiState.chatHistory, key = { it.messageId }) { msg ->
-                    MessageBox(msg, onBlock = { blockTarget = BlockTarget(msg.senderId, msg.username) })
+                    if (msg.event != null) {
+                        EventLine(msg)
+                    } else {
+                        MessageBox(
+                            msg,
+                            onBlock = { target = Target(Action.BLOCK, msg.senderId, msg.username) },
+                            onVote = if (uiState.canVote) {
+                                { target = Target(Action.VOTE, msg.senderId, msg.username) }
+                            } else null,
+                            onMute = if (uiState.canModerate) {
+                                { target = Target(Action.MUTE, msg.senderId, msg.username) }
+                            } else null,
+                        )
+                    }
                 }
             }
         }
@@ -290,26 +317,49 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
         MembersDialog(
             it,
             blockedIds = blockedIds,
-            onBlock = { member -> blockTarget = BlockTarget(member.userId, member.username) },
-            onUnblock = { member -> viewModel.unblock(member.userId) },
+            acting = uiState.acting,
+            onAction = { action, member ->
+                when (action) {
+                    Action.UNBLOCK -> viewModel.unblock(member.userId)
+                    Action.UNMUTE -> viewModel.unmute(member.userId, member.username)
+                    else -> target = Target(action, member.userId, member.username)
+                }
+            },
             onDismiss = viewModel::hideMembers,
         )
     }
 
-    blockTarget?.let { target ->
+    target?.let { t ->
+        val (titleRes, bodyRes, confirmRes) = when (t.action) {
+            Action.MUTE -> Triple(R.string.mute_title, R.string.mute_body, R.string.mute)
+            Action.REMOVE -> Triple(R.string.remove_title, R.string.remove_body, R.string.remove)
+            Action.VOTE -> Triple(R.string.vote_title, R.string.vote_body, R.string.vote)
+            else -> Triple(R.string.block_title, R.string.block_body, R.string.block)
+        }
         ConfirmDialog(
-            title = stringResource(R.string.block_title, target.username),
-            body = stringResource(R.string.block_body),
-            confirmText = stringResource(R.string.block),
-            onConfirm = { blockTarget = null; viewModel.block(target.userId, target.username) },
-            onDismiss = { blockTarget = null },
+            title = stringResource(titleRes, t.username),
+            body = stringResource(bodyRes),
+            confirmText = stringResource(confirmRes),
+            onConfirm = {
+                target = null
+                when (t.action) {
+                    Action.MUTE -> viewModel.mute(t.userId, t.username)
+                    Action.REMOVE -> viewModel.removeMember(t.userId, t.username)
+                    Action.VOTE -> viewModel.voteMute(t.userId)
+                    else -> viewModel.block(t.userId, t.username)
+                }
+            },
+            onDismiss = { target = null },
         )
     }
 }
 
 private enum class Confirm { LEAVE, DELETE }
 
-private data class BlockTarget(val userId: String, val username: String)
+/** What can be done to another user from a message or the members list. */
+private enum class Action { BLOCK, UNBLOCK, MUTE, UNMUTE, REMOVE, VOTE }
+
+private data class Target(val action: Action, val userId: String, val username: String)
 
 @Composable
 private fun ChannelMenu(
@@ -378,8 +428,8 @@ private fun ConfirmDialog(title: String, body: String, confirmText: String, onCo
 private fun MembersDialog(
     state: MembersState,
     blockedIds: Set<String>,
-    onBlock: (ChannelMember) -> Unit,
-    onUnblock: (ChannelMember) -> Unit,
+    acting: Boolean,
+    onAction: (Action, ChannelMember) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -399,9 +449,11 @@ private fun MembersDialog(
                     items(state.members, key = { it.userId }) { member ->
                         val isMe = member.userId == state.myUserId
                         val isBlocked = member.userId in blockedIds
+                        val isMuted = (member.mutedUntil ?: 0) > state.loadedAt
                         val tags = buildList {
                             if (isMe) add(stringResource(R.string.chat_you, member.username)) else add(member.username)
                             if (member.isCreator) add(stringResource(R.string.chat_members_creator))
+                            if (isMuted) add(stringResource(R.string.chat_members_muted, formatTime(member.mutedUntil!!)))
                             if (isBlocked) add(stringResource(R.string.chat_members_blocked))
                         }
                         Row(
@@ -411,12 +463,14 @@ private fun MembersDialog(
                         ) {
                             Text(tags.joinToString(" · "), modifier = Modifier.weight(1f).padding(vertical = 6.dp))
                             if (!isMe) {
-                                TextButton(
-                                    onClick = { if (isBlocked) onUnblock(member) else onBlock(member) },
-                                    modifier = Modifier.testTag("MemberBlock-${member.username}"),
-                                ) {
-                                    Text(stringResource(if (isBlocked) R.string.blocked_unblock else R.string.block))
-                                }
+                                MemberMenu(
+                                    member = member,
+                                    canModerate = state.canModerate,
+                                    isMuted = isMuted,
+                                    isBlocked = isBlocked,
+                                    acting = acting,
+                                    onAction = { onAction(it, member) },
+                                )
                             }
                         }
                     }
@@ -427,6 +481,73 @@ private fun MembersDialog(
     )
 }
 
+/** The ⋮ next to a member: Mute / Unmute and Remove for the creator, Block / Unblock for anyone. */
+@Composable
+private fun MemberMenu(
+    member: ChannelMember,
+    canModerate: Boolean,
+    isMuted: Boolean,
+    isBlocked: Boolean,
+    acting: Boolean,
+    onAction: (Action) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }, modifier = Modifier.testTag("MemberMenu-${member.username}")) {
+        Icon(
+            painterResource(R.drawable.ic_more_vert),
+            contentDescription = stringResource(R.string.member_options, member.username),
+        )
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        @Composable
+        fun item(action: Action, label: Int, tag: String, enabled: Boolean = true) = DropdownMenuItem(
+            text = { Text(stringResource(label)) },
+            onClick = { open = false; onAction(action) },
+            enabled = enabled,
+            modifier = Modifier.testTag(tag),
+        )
+        if (canModerate && !member.isCreator) {
+            if (isMuted) item(Action.UNMUTE, R.string.unmute, "MemberUnmute", enabled = !acting)
+            else item(Action.MUTE, R.string.mute, "MemberMute", enabled = !acting)
+            item(Action.REMOVE, R.string.remove, "MemberRemove", enabled = !acting)
+        }
+        if (isBlocked) item(Action.UNBLOCK, R.string.blocked_unblock, "MemberUnblock")
+        else item(Action.BLOCK, R.string.block, "MemberBlock")
+    }
+}
+
+/** A line about someone in the chat: muted, unmuted or removed. */
+@Composable
+private fun EventLine(message: ChatMessage) {
+    val until = message.eventUntil?.let(::formatTime).orEmpty()
+    val name = message.username
+    val me = message.isMine
+    val text = when (message.event) {
+        MessageEntity.EVENT_MUTED ->
+            if (me) stringResource(R.string.event_muted_you, until) else stringResource(R.string.event_muted, name, until)
+        MessageEntity.EVENT_VOTE_MUTED ->
+            if (me) stringResource(R.string.event_vote_muted_you, until)
+            else stringResource(R.string.event_vote_muted, name, until)
+        MessageEntity.EVENT_UNMUTED ->
+            if (me) stringResource(R.string.event_unmuted_you) else stringResource(R.string.event_unmuted, name)
+        MessageEntity.EVENT_REMOVED ->
+            if (me) stringResource(R.string.event_removed_you) else stringResource(R.string.event_removed, name)
+        else -> return
+    }
+    Text(
+        text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("EventLine"),
+        color = Color.LightGray,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/** A time of day in the phone's style, e.g. 14:35 or 2:35 PM. */
+private fun formatTime(epochMs: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMs))
+
 /** Why the user can't send here, or null if they can (or the zone isn't known yet: "Connecting…"). */
 private fun ChannelAccess.noticeRes(): Int? = when (this) {
     ChannelAccess.CAN_SEND, ChannelAccess.UNKNOWN_ZONE -> null
@@ -435,15 +556,21 @@ private fun ChannelAccess.noticeRes(): Int? = when (this) {
     ChannelAccess.EXPIRED -> R.string.chat_readonly_expired
     ChannelAccess.GONE -> R.string.chat_readonly_gone
     ChannelAccess.NOT_JOINED -> null // a Join button instead
+    ChannelAccess.REMOVED -> R.string.chat_readonly_removed
 }
 
 /**
- * One message. A long press on someone else's message opens a small menu with "Block"; [onBlock] then asks to
- * confirm.
+ * One message. A long press on someone else's message opens a small menu: "Block", and "Vote to mute" ([onVote], in
+ * the default channel) or "Mute" ([onMute], for a custom channel's creator) when given. Each then asks to confirm.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MessageBox(message: ChatMessage, onBlock: () -> Unit = {}) {
+fun MessageBox(
+    message: ChatMessage,
+    onBlock: () -> Unit = {},
+    onVote: (() -> Unit)? = null,
+    onMute: (() -> Unit)? = null,
+) {
     var menuOpen by remember { mutableStateOf(false) }
     val longPressLabel = stringResource(R.string.message_options)
     ElevatedCard(
@@ -461,6 +588,20 @@ fun MessageBox(message: ChatMessage, onBlock: () -> Unit = {}) {
             )
     ) {
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (onVote != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.vote_user, message.username)) },
+                    onClick = { menuOpen = false; onVote() },
+                    modifier = Modifier.testTag("MessageVote"),
+                )
+            }
+            if (onMute != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.mute_user, message.username)) },
+                    onClick = { menuOpen = false; onMute() },
+                    modifier = Modifier.testTag("MessageMute"),
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.block_user, message.username)) },
                 onClick = { menuOpen = false; onBlock() },

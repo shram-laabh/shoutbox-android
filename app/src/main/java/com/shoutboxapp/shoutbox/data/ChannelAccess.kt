@@ -22,6 +22,9 @@ enum class ChannelAccess {
 
     /** A custom channel of this zone the user hasn't joined. */
     NOT_JOINED,
+
+    /** The creator removed the user: readable, and they can't join again while it exists. */
+    REMOVED,
 }
 
 /**
@@ -45,6 +48,7 @@ fun channelAccess(
         channel.removed == ChannelEntity.REMOVED_DELETED -> ChannelAccess.DELETED
         channel.removed == ChannelEntity.REMOVED_EXPIRED -> ChannelAccess.EXPIRED
         channel.removed != null -> ChannelAccess.GONE
+        channel.removedFromChannel -> ChannelAccess.REMOVED
         channel.kind == ChannelInfo.KIND_DEFAULT || channel.joined -> ChannelAccess.CAN_SEND
         else -> ChannelAccess.NOT_JOINED
     }

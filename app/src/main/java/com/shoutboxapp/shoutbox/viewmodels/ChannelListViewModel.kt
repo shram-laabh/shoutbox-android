@@ -150,5 +150,6 @@ private fun ChannelEntity.toRow(zoneName: String?): ChannelRow {
         creatorUsername = creatorUsername,
         creatorPromoted = creatorPromoted,
         removed = removed,
+        removedFromChannel = removedFromChannel,
     )
 }

@@ -1,5 +1,6 @@
 package com.shoutboxapp.shoutbox.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -42,6 +43,10 @@ data class ChannelEntity(
     val lastMessageAt: Long?,
     /** null while it exists; [REMOVED_DELETED], [REMOVED_EXPIRED] or [REMOVED_GONE] once it doesn't. */
     val removed: String?,
+    /** When my mute here ends (server time, epoch ms); null when I'm not muted. */
+    val mutedUntil: Long? = null,
+    /** The creator removed me: I can read what's stored, but can't join again while the channel exists. */
+    @ColumnInfo(defaultValue = "0") val removedFromChannel: Boolean = false,
 ) {
     companion object {
         const val REMOVED_DELETED = "deleted"

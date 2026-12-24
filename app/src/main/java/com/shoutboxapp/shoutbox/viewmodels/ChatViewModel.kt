@@ -12,14 +12,25 @@ import com.shoutboxapp.shoutbox.data.MAX_MESSAGE_LENGTH
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.data.channelAccess
+import com.shoutboxapp.shoutbox.data.local.MessageEntity
 import com.shoutboxapp.shoutbox.data.remote.v2.ChannelInfo
+import com.shoutboxapp.shoutbox.data.remote.v2.ErrorCode
+import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
 import com.shoutboxapp.shoutbox.data.remote.v2.messageRes
 import com.shoutboxapp.shoutbox.data.remote.v2.zoneOfDefaultChannel
 import com.shoutboxapp.shoutbox.screenstates.ChatState
 import com.shoutboxapp.shoutbox.screenstates.MembersState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.shoutboxapp.shoutbox.R
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +42,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * State and actions for one channel's chat: messages, and join / leave / delete / members / notifications.
+ * State and actions for one channel's chat: messages, and join / leave / delete / members / notifications, and
+ * moderation (mute, unmute, remove for a custom channel's creator; a vote to mute in the default channel).
  * Which channel comes from the navigation route ([CHANNEL_ID]). The connection and login are looked after by
  * [SessionViewModel].
  */
@@ -59,9 +71,28 @@ class ChatViewModel @Inject constructor(
     /** For a default channel, its zone (for the name); none for a custom channel. */
     private val defaultZone = zoneOfDefaultChannel(channelId)?.let(channels::zone) ?: flowOf(null)
 
+    /**
+     * When my mute here ends, or null; turns null by itself when that time comes, so the message box comes back
+     * without a push (the server sends none when a mute ends).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val mutedUntil: Flow<Long?> = channels.channel(channelId)
+        .map { it?.mutedUntil }
+        .distinctUntilChanged()
+        .flatMapLatest { until ->
+            flow {
+                val left = (until ?: 0) - System.currentTimeMillis()
+                if (until != null && left > 0) {
+                    emit(until)
+                    delay(left)
+                }
+                emit(null)
+            }
+        }
+
     private val header = combine(
-        channels.channel(channelId), defaultZone, session.zone, channels.listedZone,
-    ) { channel, zone, current, listed ->
+        channels.channel(channelId), defaultZone, session.zone, channels.listedZone, mutedUntil,
+    ) { channel, zone, current, listed, muted ->
         ChatState(
             isDefaultChannel = isDefault,
             // The current zone's name comes with the login, before the zones table has it.
@@ -73,6 +104,7 @@ class ChatViewModel @Inject constructor(
             isCreator = channel?.isCreator == true,
             // The default channel's switch starts on (wire-format: one switch per user, default on).
             notifications = channel?.notifications ?: isDefault,
+            mutedUntil = muted,
         )
     }
 
@@ -87,7 +119,7 @@ class ChatViewModel @Inject constructor(
     val draft: StateFlow<String> = _draft.asStateFlow()
 
     private val _error = MutableStateFlow<Int?>(null)
-    /** A one-off message for the UI to show as a toast, then clear with [clearError]. */
+    /** A one-off message (an error, or "vote counted") for the UI to show as a toast, then clear with [clearError]. */
     val error: StateFlow<Int?> = _error.asStateFlow()
 
     private val _members = MutableStateFlow<MembersState?>(null)
@@ -114,33 +146,74 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = chat.send(channelId, text)) {
                 is V2Result.Ok -> _draft.update { if (it == text) "" else it }
-                is V2Result.Failed -> showError(result.error.messageRes())
+                is V2Result.Failed -> {
+                    val error = result.error
+                    // Muted meanwhile (a push missed while away): the box turns into "muted until …".
+                    if (error is V2Error.Server && error.code == ErrorCode.MUTED && error.mutedUntil != null) {
+                        channels.noteMuted(channelId, error.mutedUntil)
+                    }
+                    showError(error.messageRes())
+                }
             }
             sending.value = false
         }
     }
 
-    fun join() = act { channels.join(channelId) }
+    fun join() = act({ channels.join(channelId) })
 
-    fun leave() = act { channels.leave(channelId) }
+    fun leave() = act({ channels.leave(channelId) })
 
-    fun delete() = act { channels.delete(channelId).also { if (it is V2Result.Ok) _closed.value = true } }
+    fun delete() = act({ channels.delete(channelId) }) { _closed.value = true }
 
-    fun setNotifications(on: Boolean) = act { channels.setNotifications(channelId, on) }
+    fun setNotifications(on: Boolean) = act({ channels.setNotifications(channelId, on) })
 
     fun showMembers() {
         _members.value = MembersState(loading = true)
+        loadMembers()
+    }
+
+    /** Fills the open members dialog (again, after a change made from it). */
+    private fun loadMembers() {
         viewModelScope.launch {
             val me = (session.state.value as? SessionState.SignedIn)?.userId
-            _members.value = when (val result = channels.members(channelId)) {
+            val result = channels.members(channelId)
+            if (_members.value == null) return@launch // closed meanwhile
+            _members.value = when (result) {
                 is V2Result.Ok -> MembersState(
                     count = result.value.memberCount,
                     members = result.value.members,
                     myUserId = me,
+                    canModerate = state.value.canModerate,
+                    loadedAt = System.currentTimeMillis(),
                 )
                 is V2Result.Failed -> MembersState(error = result.error.messageRes())
             }
         }
+    }
+
+    /**
+     * Creator: mutes [userId] here for 30 minutes. Everyone else is told by the server; the creator isn't, so the
+     * line in the chat is added here.
+     */
+    fun mute(userId: String, username: String) = act({ channels.mute(channelId, userId) }) {
+        chat.saveEvent(channelId, userId, username, MessageEntity.EVENT_MUTED, it.mutedUntil)
+        if (_members.value != null) loadMembers()
+    }
+
+    fun unmute(userId: String, username: String) = act({ channels.unmute(channelId, userId) }) {
+        chat.saveEvent(channelId, userId, username, MessageEntity.EVENT_UNMUTED)
+        if (_members.value != null) loadMembers()
+    }
+
+    /** Creator: removes [userId] from the channel; they can't join again while it exists. */
+    fun removeMember(userId: String, username: String) = act({ channels.removeMember(channelId, userId) }) {
+        chat.saveEvent(channelId, userId, username, MessageEntity.EVENT_REMOVED)
+        if (_members.value != null) loadMembers()
+    }
+
+    /** Default channel: one vote to mute [userId]. Only "counted" is shown; the count stays secret. */
+    fun voteMute(userId: String) = act({ channels.voteMute(channelId, userId) }) {
+        showError(R.string.vote_counted)
     }
 
     /** Personal block (app-only): hides [username]'s messages from me everywhere. */
@@ -160,13 +233,15 @@ class ChatViewModel @Inject constructor(
         _error.value = null
     }
 
-    /** Runs one channel action at a time; a failure is shown as a toast. */
-    private fun act(action: suspend () -> V2Result<*>) {
+    /** Runs one channel action at a time; a failure is shown as a toast, a success goes to [onOk]. */
+    private fun <T> act(action: suspend () -> V2Result<T>, onOk: suspend (T) -> Unit = {}) {
         if (acting.value) return
         acting.value = true
         viewModelScope.launch {
-            val result = action()
-            if (result is V2Result.Failed) showError(result.error.messageRes())
+            when (val result = action()) {
+                is V2Result.Ok -> onOk(result.value)
+                is V2Result.Failed -> showError(result.error.messageRes())
+            }
             acting.value = false
         }
     }

@@ -59,13 +59,16 @@ class ChatRepositoryTest {
 
     private lateinit var session: SessionManager
 
+    /** The phone's clock for event lines: each reading is 1 ms later. */
+    private var now = 500L
+
     private suspend fun TestScope.newRepository(loggedIn: Boolean = true): ChatRepository {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val client = V2Client(transport, scope, replyTimeoutMs = 5_000, log = {})
         session = SessionManager(
             client, store, FakeFirebase(), MutableStateFlow(LatLng(1.0, 2.0)), MutableStateFlow("fcm"), scope, log = {},
         )
-        val repository = ChatRepository(client, session, dao, scope, log = {})
+        val repository = ChatRepository(client, session, dao, scope, clock = { now++ }, log = {})
         if (loggedIn) {
             session.start()
             runCurrent()
@@ -201,5 +204,28 @@ class ChatRepositoryTest {
         assertNull("missing field", messageFromFcmData(data - "text"))
         assertNull("bad timestamp", messageFromFcmData(data + ("timestamp" to "soon")))
         assertNull("old v1 payload", messageFromFcmData(mapOf("user" to "x", "body" to "y", "distance" to "1.0")))
+    }
+
+    @Test
+    fun `moderation pushes become lines in the chat`() = runTest {
+        val repository = newRepository()
+        transport.receive("""{"type":"memberMuted","payload":{"channelId":"$CHANNEL","userId":"77","username":"ravi",
+            "mutedUntil":9000,"by":"vote"}}""")
+        transport.receive("""{"type":"memberUnmuted","payload":{"channelId":"$CHANNEL","userId":"77","username":"ravi"}}""")
+        transport.receive("""{"type":"memberLeft","payload":{"channelId":"$CHANNEL","userId":"8","username":"meena",
+            "memberCount":2,"reason":"left"}}""")
+        transport.receive("""{"type":"memberLeft","payload":{"channelId":"$CHANNEL","userId":"8","username":"meena",
+            "memberCount":2,"reason":"removed"}}""")
+        transport.receive("""{"type":"removedFromChannel","payload":{"channelId":"$CHANNEL"}}""")
+
+        val lines = repository.messages(CHANNEL).first()
+        assertEquals(
+            listOf(MessageEntity.EVENT_VOTE_MUTED, MessageEntity.EVENT_UNMUTED, MessageEntity.EVENT_REMOVED, MessageEntity.EVENT_REMOVED),
+            lines.map { it.event },
+        )
+        assertEquals(9000L, lines[0].eventUntil)
+        assertEquals("ravi", lines[0].username)
+        assertEquals(500L, lines[0].timestamp)
+        assertTrue("the last line is about me", lines[3].isMine)
     }
 }

@@ -14,6 +14,8 @@ import com.shoutboxapp.shoutbox.data.remote.v2.CreateChannelRequest
 import com.shoutboxapp.shoutbox.data.remote.v2.Empty
 import com.shoutboxapp.shoutbox.data.remote.v2.ListChannelsReply
 import com.shoutboxapp.shoutbox.data.remote.v2.ListChannelsRequest
+import com.shoutboxapp.shoutbox.data.remote.v2.MemberRequest
+import com.shoutboxapp.shoutbox.data.remote.v2.MuteReply
 import com.shoutboxapp.shoutbox.data.remote.v2.Operations
 import com.shoutboxapp.shoutbox.data.remote.v2.Push
 import com.shoutboxapp.shoutbox.data.remote.v2.SetChannelNotificationsRequest
@@ -40,7 +42,9 @@ private const val TAG = "ChannelRepository"
  * Room up to date:
  * - every time the connection logs in, it asks for the zone's channel list (`listChannels`) with the login location;
  * - channel pushes (created, removed, creator changed, members joined or left) update the stored channels;
- * - actions (create, join, leave, delete, notifications) update them from the server's reply.
+ * - actions (create, join, leave, delete, notifications) update them from the server's reply;
+ * - moderation (wire-format.md "Moderation"): my own mute and removal are stored on the channel; the lines in the
+ *   chat about anyone's are [ChatRepository]'s.
  *
  * Old zones and removed channels stay stored, so their messages stay readable; only the current zone's channels can
  * be sent to. Everything is cleared on logout.
@@ -161,6 +165,31 @@ class ChannelRepository(
         }
     }
 
+    /** Mutes [userId] in a custom channel for 30 minutes (creator only). */
+    suspend fun mute(channelId: String, userId: String): V2Result<MuteReply> = inCurrentZone {
+        client.call(Operations.muteMember, MemberRequest(channelId, userId))
+    }
+
+    /** Ends [userId]'s mute early (creator only). */
+    suspend fun unmute(channelId: String, userId: String): V2Result<Empty> = inCurrentZone {
+        client.call(Operations.unmuteMember, MemberRequest(channelId, userId))
+    }
+
+    /** A vote to mute [userId] in this zone's default channel; the server never says how many votes there are. */
+    suspend fun voteMute(channelId: String, userId: String): V2Result<Empty> = inCurrentZone {
+        client.call(Operations.voteMute, MemberRequest(channelId, userId))
+    }
+
+    /** Removes [userId] from a custom channel for good (creator only). */
+    suspend fun removeMember(channelId: String, userId: String): V2Result<Empty> = inCurrentZone {
+        client.call(Operations.removeMember, MemberRequest(channelId, userId)).also {
+            if (it is V2Result.Ok) dao.channel(channelId)?.let { c -> dao.setMemberCount(channelId, c.memberCount - 1) }
+        }
+    }
+
+    /** The server refused my message with MUTED: store when that mute ends (the push may have been missed). */
+    suspend fun noteMuted(channelId: String, until: Long) = dao.setMutedUntil(channelId, until)
+
     private suspend fun onPush(push: Push) {
         when (push) {
             is Push.ChannelCreated -> {
@@ -188,9 +217,16 @@ class ChannelRepository(
             }
             is Push.MemberJoined -> dao.setMemberCount(push.member.channelId, push.member.memberCount)
             is Push.MemberLeft -> dao.setMemberCount(push.member.channelId, push.member.memberCount)
+            is Push.MemberMuted -> if (push.muted.userId == myUserId()) {
+                dao.setMutedUntil(push.muted.channelId, push.muted.mutedUntil)
+            }
+            is Push.MemberUnmuted -> if (push.unmuted.userId == myUserId()) dao.setMutedUntil(push.unmuted.channelId, null)
+            is Push.RemovedFromChannel -> dao.markRemovedFromChannel(push.channelId)
             is Push.Message -> Unit // ChatRepository's
         }
     }
+
+    private fun myUserId(): String? = (session.state.value as? SessionState.SignedIn)?.userId
 
     /** Runs [block] when logged in with a zone; otherwise NotConnected. */
     private suspend fun <T> inCurrentZone(block: suspend (Zone) -> V2Result<T>): V2Result<T> {
@@ -219,4 +255,6 @@ fun ChannelInfo.toEntity(zoneId: String) = ChannelEntity(
     createdAt = createdAt,
     lastMessageAt = lastMessageAt,
     removed = null,
+    mutedUntil = mutedUntil,
+    removedFromChannel = removedFromChannel,
 )
