@@ -5,6 +5,42 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (night): M6b backend, M6c moderation in the app
+Backend PR #75 (`m6b-moderation.main`, merged and deployed); app branch `m6c-moderation`.
+
+**Done**
+- Backend: `muteMember`, `unmuteMember`, `removeMember` (custom channel creator), `voteMute` (default channel, 5
+  different voters in 10 minutes, per zone), `MUTED` with `details.mutedUntil`, the pushes, and `mutedUntil` /
+  `removedFromChannel` on the channel and members. Mutes and removals are stored, so a deploy doesn't lift them.
+- App, Room v7 (new columns only; migration 6→7 keeps everything):
+  - `channels.mutedUntil` / `removedFromChannel` (mine);
+  - `messages.event` / `eventUntil`: lines in the chat ("ravi was muted by votes until 10:01 PM", "… was unmuted",
+    "… was removed"), made from the pushes; the creator, who gets no push, writes them after the reply.
+- Members list: a ⋮ per member with Mute / Unmute and Remove (creator) and Block / Unblock; "muted until …" mark.
+- Long-press on a message: "Vote to mute" in the area's channel, "Mute" for a custom channel's creator, plus Block.
+  Each asks to confirm; a vote only says "Vote recorded."
+- While muted, the message box is replaced by "You're muted here until …", and it comes back by itself when the time
+  comes (the server sends nothing then). A `MUTED` reply also stores the end time, in case a push was missed.
+- Removed: read-only "The channel's creator removed you…", "You were removed" in the channel list.
+- Error texts for the 7 new codes. 121 unit tests pass; debug and release builds, androidTest compile.
+
+**Tested on production (emulator-5554 test_9999 = creator of "M4g test", emulator-5556 test_9991)**
+- Mute from the members list → both phones show the line, test_9991's box turns into "muted until 10:01 PM", the
+  creator's list says "muted until 10:01 PM". Unmute → line, box back, test_9991's message arrives.
+- Remove → "test_9991 was removed" for the creator (1 member), "You were removed" and the read-only notice for
+  test_9991; still so after restarting the app. test_9991 is now removed from "M4g test" for as long as it exists.
+- Vote: long-press test_9999's Nearby message → "Vote to mute" → confirm → "Vote recorded." (5 voters can't be
+  reached with two test numbers; the backend tests cover the 5th vote.)
+
+**Next**
+- M6 is done. Remaining: M5 replies, M8 history, the Play release (new developer account), rewriting the old
+  `AppMainUiTest`.
+
+**Notes**
+- Event lines use the phone's time, so with a badly set phone clock they can sit slightly out of order among messages
+  (which use server time).
+- Lines about someone I blocked are hidden like their messages.
+
 ## 2026-12-24 (late night): M6a, personal block
 Branch `m6a-personal-block`.
 

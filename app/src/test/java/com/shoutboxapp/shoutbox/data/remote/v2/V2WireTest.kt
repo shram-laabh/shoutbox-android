@@ -300,13 +300,15 @@ class V2WireTest {
             "USERNAME_REQUIRED", "USERNAME_TAKEN", "USERNAME_INVALID", "USERNAME_ALREADY_SET", "NOT_IN_CHANNEL",
             "OUT_OF_ZONE", "CHANNEL_NOT_FOUND", "CHANNEL_NAME_INVALID", "CHANNEL_NAME_TAKEN", "CHANNEL_LIMIT_REACHED",
             "ZONE_FULL", "NOT_CREATOR", "CANNOT_LEAVE_DEFAULT", "CANNOT_DELETE_DEFAULT", "INTERNAL",
+            "MUTED", "CUSTOM_CHANNEL_ONLY", "DEFAULT_CHANNEL_ONLY", "USER_NOT_IN_CHANNEL", "USER_NOT_IN_ZONE",
+            "CANNOT_TARGET_SELF", "REMOVED_FROM_CHANNEL",
         )
         codes.forEach { assertEquals(it, ErrorCode.fromWire(it).name) }
     }
 
     @Test
     fun `unknown error codes map to UNKNOWN`() {
-        assertEquals(ErrorCode.UNKNOWN, ErrorCode.fromWire("MUTED"))
+        assertEquals(ErrorCode.UNKNOWN, ErrorCode.fromWire("SOMETHING_NEW"))
         assertEquals(ErrorCode.UNKNOWN, ErrorCode.fromWire(null))
     }
 
@@ -367,5 +369,86 @@ class V2WireTest {
         assertNull(V2Wire.decodeFrame("not json"))
         assertNull(V2Wire.decodeFrame("""{"payload":{}}"""))
         assertNull(V2Wire.decodeFrame("[1,2]"))
+    }
+
+    // ---- Moderation ----
+
+    @Test
+    fun `moderation requests`() {
+        val target = MemberRequest("c1043", "88")
+        assertEncodes(Operations.muteMember, "r20", target,
+            """{"type": "muteMember", "requestId": "r20", "payload": {"channelId": "c1043", "userId": "88"}}""")
+        assertEncodes(Operations.unmuteMember, "r21", target,
+            """{"type": "unmuteMember", "requestId": "r21", "payload": {"channelId": "c1043", "userId": "88"}}""")
+        assertEncodes(Operations.voteMute, "r22", MemberRequest("872a1072bffffff.0", "88"),
+            """{"type": "voteMute", "requestId": "r22", "payload": {"channelId": "872a1072bffffff.0", "userId": "88"}}""")
+        assertEncodes(Operations.removeMember, "r23", target,
+            """{"type": "removeMember", "requestId": "r23", "payload": {"channelId": "c1043", "userId": "88"}}""")
+    }
+
+    @Test
+    fun `moderation replies`() {
+        assertEquals(
+            MuteReply(1769001900000),
+            reply(Operations.muteMember, """{"type": "muteMember.ok", "requestId": "r20", "payload": {"mutedUntil": 1769001900000}}"""),
+        )
+        assertEquals(Empty, reply(Operations.unmuteMember, """{"type": "unmuteMember.ok", "requestId": "r21", "payload": {}}"""))
+        assertEquals(Empty, reply(Operations.voteMute, """{"type": "voteMute.ok", "requestId": "r22", "payload": {}}"""))
+        assertEquals(Empty, reply(Operations.removeMember, """{"type": "removeMember.ok", "requestId": "r23", "payload": {}}"""))
+    }
+
+    @Test
+    fun `MUTED error carries mutedUntil in details`() {
+        val frame = V2Wire.decodeFrame(
+            """{"type": "error", "requestId": "r42", "code": "MUTED", "message": "…", "details": {"mutedUntil": 1769001800000}}""",
+        )!!
+        assertEquals(ErrorCode.MUTED, ErrorCode.fromWire(frame.code))
+        assertEquals(1769001800000, frame.mutedUntil)
+        assertNull(V2Wire.decodeFrame("""{"type":"error","requestId":"r1","code":"BAD_REQUEST","message":"x"}""")!!.mutedUntil)
+    }
+
+    @Test
+    fun `channel object with a mute and a removal`() {
+        val c = V2Wire.json.decodeFromString(ChannelInfo.serializer(),
+            channelJson.dropLast(1) + ""","mutedUntil": 1769001900000, "removedFromChannel": true}""")
+        assertEquals(1769001900000, c.mutedUntil)
+        assertTrue(c.removedFromChannel)
+        assertNull("defaults when missing", channel.mutedUntil)
+    }
+
+    @Test
+    fun `channelMembers reply with a muted member`() = assertEquals(
+        listOf(
+            ChannelMember("1234", "chaiwala42", isCreator = true, joinedAt = 1769000000000, mutedUntil = null),
+            ChannelMember("88", "asha_k", isCreator = false, joinedAt = 1769000100000, mutedUntil = 1769001900000),
+        ),
+        reply(
+            Operations.channelMembers,
+            """{"type": "channelMembers.ok", "requestId": "r9", "payload": {"channelId": "c1043", "memberCount": 12, "members": [
+              {"userId": "1234", "username": "chaiwala42", "isCreator": true, "joinedAt": 1769000000000, "mutedUntil": null},
+              {"userId": "88", "username": "asha_k", "isCreator": false, "joinedAt": 1769000100000, "mutedUntil": 1769001900000}]}}""",
+        )!!.members,
+    )
+
+    @Test
+    fun `moderation pushes`() {
+        assertEquals(
+            Push.MemberMuted(MemberMutedPush("c1043", "88", "asha_k", 1769001900000, MemberMutedPush.BY_CREATOR)),
+            push("""{"type": "memberMuted", "payload": {
+              "channelId": "c1043", "userId": "88", "username": "asha_k", "mutedUntil": 1769001900000, "by": "creator"}}"""),
+        )
+        assertEquals(
+            Push.MemberUnmuted(MemberUnmutedPush("c1043", "88", "asha_k")),
+            push("""{"type": "memberUnmuted", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k"}}"""),
+        )
+        assertEquals(
+            Push.RemovedFromChannel("c1043"),
+            push("""{"type": "removedFromChannel", "payload": {"channelId": "c1043"}}"""),
+        )
+        assertEquals(
+            Push.MemberLeft(MemberPush("c1043", "88", "asha_k", 11, MemberPush.REASON_REMOVED)),
+            push("""{"type": "memberLeft", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k",
+              "memberCount": 11, "reason": "removed"}}"""),
+        )
     }
 }

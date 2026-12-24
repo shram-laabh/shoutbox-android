@@ -112,4 +112,14 @@ class V2ClientTest {
         assertEquals(Push.Message(MessagePush("m1", "c12", "1", "asha", "hi", null, 5)), push.await())
         assertEquals(4, logged.size)
     }
+
+    @Test
+    fun `a MUTED error carries when the mute ends`() = runTest {
+        val client = newClient()
+        val call = async { client.call(Operations.sendMessage, SendMessageRequest("c1", "hi", null)) }
+        runCurrent()
+        transport.receive("""{"type":"error","requestId":"${transport.requestIdOf(0)}","code":"MUTED","message":"m",
+            "details":{"mutedUntil":1769001800000}}""")
+        assertEquals(V2Result.Failed(V2Error.Server(ErrorCode.MUTED, "m", mutedUntil = 1769001800000)), call.await())
+    }
 }

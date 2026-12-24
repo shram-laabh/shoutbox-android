@@ -5,6 +5,8 @@ import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.data.local.MessageDao
 import com.shoutboxapp.shoutbox.data.local.MessageEntity
+import com.shoutboxapp.shoutbox.data.remote.v2.MemberMutedPush
+import com.shoutboxapp.shoutbox.data.remote.v2.MemberPush
 import com.shoutboxapp.shoutbox.data.remote.v2.MessagePush
 import com.shoutboxapp.shoutbox.data.remote.v2.Operations
 import com.shoutboxapp.shoutbox.data.remote.v2.Push
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 private const val TAG = "ChatRepository"
 
@@ -36,12 +39,15 @@ const val MAX_MESSAGE_LENGTH = 1000
  * the single source of truth. A message that arrives more than once (our own copy after
  * `sendMessage.ok`, the same message by WebSocket and FCM) is stored once. Past [KEPT] messages, the
  * oldest are deleted.
+ *
+ * Moderation pushes become lines in the chat ([MessageEntity.event]): someone muted, unmuted or removed.
  */
 class ChatRepository(
     private val client: V2Client,
     private val session: SessionManager,
     private val dao: MessageDao,
     scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = { Log.w(TAG, it) },
 ) {
     /** The newest messages of [channelId], oldest first. */
@@ -54,7 +60,23 @@ class ChatRepository(
     init {
         scope.launch {
             client.pushes.collect { push ->
-                if (push is Push.Message) save(push.message.toEntity())
+                when (push) {
+                    is Push.Message -> save(push.message.toEntity())
+                    is Push.MemberMuted -> push.muted.let {
+                        val event = if (it.by == MemberMutedPush.BY_VOTE) MessageEntity.EVENT_VOTE_MUTED else MessageEntity.EVENT_MUTED
+                        saveEvent(it.channelId, it.userId, it.username, event, it.mutedUntil)
+                    }
+                    is Push.MemberUnmuted -> push.unmuted.let {
+                        saveEvent(it.channelId, it.userId, it.username, MessageEntity.EVENT_UNMUTED)
+                    }
+                    is Push.MemberLeft -> push.member.takeIf { it.reason == MemberPush.REASON_REMOVED }?.let {
+                        saveEvent(it.channelId, it.userId, it.username, MessageEntity.EVENT_REMOVED)
+                    }
+                    is Push.RemovedFromChannel -> (session.state.value as? SessionState.SignedIn)?.let {
+                        saveEvent(push.channelId, it.userId, it.username.orEmpty(), MessageEntity.EVENT_REMOVED)
+                    }
+                    else -> Unit
+                }
             }
         }
         // Messages belong to whoever was logged in; the next person on this phone starts empty.
@@ -104,6 +126,25 @@ class ChatRepository(
         save(message)
     }
 
+    /**
+     * A line in [channelId]'s chat about [username] ([MessageEntity.event]), at the phone's time. The pushes make
+     * these; the creator, who gets no push for their own action, records it with this.
+     */
+    suspend fun saveEvent(channelId: String, userId: String, username: String, event: String, until: Long? = null) =
+        save(
+            MessageEntity(
+                messageId = "event-${UUID.randomUUID()}",
+                channelId = channelId,
+                senderId = userId,
+                senderUsername = username,
+                text = "",
+                replyOf = null,
+                timestamp = clock(),
+                event = event,
+                eventUntil = until,
+            ),
+        )
+
     private suspend fun save(message: MessageEntity) {
         dao.insert(message)
         dao.deleteAllButNewest(KEPT)
@@ -144,4 +185,6 @@ private fun MessageEntity.toChatMessage(myUserId: String?) = ChatMessage(
     text = text,
     timestamp = timestamp,
     isMine = senderId == myUserId,
+    event = event,
+    eventUntil = eventUntil,
 )

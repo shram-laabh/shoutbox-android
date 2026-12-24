@@ -52,6 +52,15 @@ object V2Wire {
         }
         "memberJoined" -> decode(frame.payload) { Push.MemberJoined(json.decodeFromJsonElement(MemberPush.serializer(), it)) }
         "memberLeft" -> decode(frame.payload) { Push.MemberLeft(json.decodeFromJsonElement(MemberPush.serializer(), it)) }
+        "memberMuted" -> decode(frame.payload) {
+            Push.MemberMuted(json.decodeFromJsonElement(MemberMutedPush.serializer(), it))
+        }
+        "memberUnmuted" -> decode(frame.payload) {
+            Push.MemberUnmuted(json.decodeFromJsonElement(MemberUnmutedPush.serializer(), it))
+        }
+        "removedFromChannel" -> decode(frame.payload) {
+            Push.RemovedFromChannel(json.decodeFromJsonElement(ChannelRequest.serializer(), it).channelId)
+        }
         else -> null
     }
 
@@ -76,6 +85,11 @@ data class Frame(
     val payload: JsonElement? = null,
     val code: String? = null,
     val message: String? = null,
+    /** Extra facts of some errors (MUTED: `mutedUntil`). */
+    val details: JsonObject? = null,
 ) {
     val isError: Boolean get() = type == "error"
+
+    /** `details.mutedUntil` of a MUTED error, or null. */
+    val mutedUntil: Long? get() = (details?.get("mutedUntil") as? JsonPrimitive)?.content?.toLongOrNull()
 }

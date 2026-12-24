@@ -68,6 +68,11 @@ class ChannelRepositoryTest {
             change(channelId) { it.copy(joined = joined, notifications = joined) }
         override suspend fun setNotifications(channelId: String, on: Boolean) =
             change(channelId) { it.copy(notifications = on) }
+        override suspend fun setMutedUntil(channelId: String, until: Long?) = change(channelId) { it.copy(mutedUntil = until) }
+        override suspend fun markRemovedFromChannel(channelId: String) = change(channelId) {
+            it.copy(removedFromChannel = true, joined = false, notifications = false, mutedUntil = null,
+                memberCount = maxOf(it.memberCount - 1, 0))
+        }
         override suspend fun setDefaultNotifications(on: Boolean) {
             channels.value = channels.value.mapValues { (_, c) -> if (c.kind == "default") c.copy(notifications = on) else c }
         }
@@ -287,5 +292,64 @@ class ChannelRepositoryTest {
         logout.await()
         assertTrue(dao.zones.value.isEmpty())
         assertTrue(dao.channels.value.isEmpty())
+    }
+
+    @Test
+    fun `my mute and removal are stored on the channel, others' mutes aren't`() = runTest {
+        newRepository()
+        runCurrent()
+        replyList(defaultChannel, channel("c1", joined = true))
+
+        transport.receive("""{"type":"memberMuted","payload":{"channelId":"c1","userId":"9","username":"x",
+            "mutedUntil":5000,"by":"creator"}}""")
+        assertNull(dao.channels.value["c1"]!!.mutedUntil)
+        transport.receive("""{"type":"memberMuted","payload":{"channelId":"$DEFAULT","userId":"1234","username":"asha",
+            "mutedUntil":5000,"by":"vote"}}""")
+        assertEquals(5000L, dao.channels.value[DEFAULT]!!.mutedUntil)
+        transport.receive("""{"type":"memberUnmuted","payload":{"channelId":"$DEFAULT","userId":"1234","username":"asha"}}""")
+        assertNull(dao.channels.value[DEFAULT]!!.mutedUntil)
+
+        transport.receive("""{"type":"removedFromChannel","payload":{"channelId":"c1"}}""")
+        val c1 = dao.channels.value["c1"]!!
+        assertTrue(c1.removedFromChannel)
+        assertFalse(c1.joined)
+        assertEquals(2, c1.memberCount)
+    }
+
+    @Test
+    fun `a listed channel carries my mute and removal`() = runTest {
+        newRepository()
+        runCurrent()
+        replyList(defaultChannel.dropLast(1) + ""","mutedUntil":7000}""", channel("c1").dropLast(1) + ""","removedFromChannel":true}""")
+        assertEquals(7000L, dao.channels.value[DEFAULT]!!.mutedUntil)
+        assertTrue(dao.channels.value["c1"]!!.removedFromChannel)
+    }
+
+    @Test
+    fun `moderation requests, and a removal lowers the count`() = runTest {
+        val repository = newRepository()
+        runCurrent()
+        replyList(defaultChannel, channel("c1", joined = true))
+
+        val muted = async { repository.mute("c1", "9") }
+        runCurrent()
+        assertEquals("muteMember", transport.typeOf(2))
+        assertEquals("9", transport.payloadOf(2)["userId"]!!.jsonPrimitive.content)
+        reply(2, """{"mutedUntil":5000}""")
+        assertEquals(5000L, (muted.await() as V2Result.Ok).value.mutedUntil)
+
+        val removed = async { repository.removeMember("c1", "9") }
+        runCurrent()
+        assertEquals("removeMember", transport.typeOf(3))
+        reply(3, "{}")
+        assertTrue(removed.await() is V2Result.Ok)
+        assertEquals(2, dao.channels.value["c1"]!!.memberCount)
+
+        val voted = async { repository.voteMute(DEFAULT, "9") }
+        runCurrent()
+        assertEquals("voteMute", transport.typeOf(4))
+        assertEquals(DEFAULT, transport.payloadOf(4)["channelId"]!!.jsonPrimitive.content)
+        reply(4, "{}")
+        assertTrue(voted.await() is V2Result.Ok)
     }
 }

@@ -56,6 +56,10 @@ data class ChannelRequest(val channelId: String)
 @Serializable
 data class SetChannelNotificationsRequest(val channelId: String, val enabled: Boolean)
 
+/** `{"channelId", "userId"}`: the payload of `muteMember`, `unmuteMember`, `voteMute` and `removeMember`. */
+@Serializable
+data class MemberRequest(val channelId: String, val userId: String)
+
 /** `{}`: the payload of `logout`, and of the `updateFcmToken.ok` / `logout.ok` replies. */
 @Serializable
 data object Empty
@@ -97,6 +101,10 @@ data class ChannelInfo(
     /** null for the default channel. */
     val createdAt: Long? = null,
     val lastMessageAt: Long? = null,
+    /** When this user's mute here ends (server time, epoch ms); null when not muted. */
+    val mutedUntil: Long? = null,
+    /** The creator removed this user: they can't join again while the channel exists. */
+    val removedFromChannel: Boolean = false,
 ) {
     companion object {
         const val KIND_DEFAULT = "default"
@@ -110,6 +118,8 @@ data class ChannelMember(
     val username: String,
     val isCreator: Boolean = false,
     val joinedAt: Long,
+    /** When their mute ends; null when not muted. */
+    val mutedUntil: Long? = null,
 )
 
 // ---- Replies (server → app) ----
@@ -146,6 +156,10 @@ data class ListChannelsReply(
 /** `{"channel": ...}`: `createChannel.ok`, `joinChannel.ok`, and the `channelCreated` push. */
 @Serializable
 data class ChannelReply(val channel: ChannelInfo)
+
+/** Payload of `muteMember.ok`. */
+@Serializable
+data class MuteReply(val mutedUntil: Long)
 
 @Serializable
 data class ChannelMembersReply(
@@ -194,7 +208,34 @@ data class MemberPush(
     val username: String,
     /** The member count after the change. */
     val memberCount: Int,
-)
+    /** memberLeft only: [REASON_LEFT], or [REASON_REMOVED] by the creator. */
+    val reason: String? = null,
+) {
+    companion object {
+        const val REASON_LEFT = "left"
+        const val REASON_REMOVED = "removed"
+    }
+}
+
+/** Payload of the `memberMuted` push. */
+@Serializable
+data class MemberMutedPush(
+    val channelId: String,
+    val userId: String,
+    val username: String,
+    val mutedUntil: Long,
+    /** [BY_CREATOR] or [BY_VOTE]. */
+    val by: String,
+) {
+    companion object {
+        const val BY_CREATOR = "creator"
+        const val BY_VOTE = "vote"
+    }
+}
+
+/** Payload of the `memberUnmuted` push. */
+@Serializable
+data class MemberUnmutedPush(val channelId: String, val userId: String, val username: String)
 
 /** A push from the server that the app understands. Unknown push types are dropped (wire-format: ignore what you don't know). */
 sealed interface Push {
@@ -204,6 +245,11 @@ sealed interface Push {
     data class CreatorChanged(val channelId: String) : Push
     data class MemberJoined(val member: MemberPush) : Push
     data class MemberLeft(val member: MemberPush) : Push
+    data class MemberMuted(val muted: MemberMutedPush) : Push
+    data class MemberUnmuted(val unmuted: MemberUnmutedPush) : Push
+
+    /** The creator removed this user from [channelId]. */
+    data class RemovedFromChannel(val channelId: String) : Push
 }
 
 // ---- Operations: which request type goes with which reply ----
@@ -236,6 +282,10 @@ object Operations {
     val channelMembers = Operation("channelMembers", ChannelRequest.serializer(), ChannelMembersReply.serializer())
     val setChannelNotifications =
         Operation("setChannelNotifications", SetChannelNotificationsRequest.serializer(), Empty.serializer())
+    val muteMember = Operation("muteMember", MemberRequest.serializer(), MuteReply.serializer())
+    val unmuteMember = Operation("unmuteMember", MemberRequest.serializer(), Empty.serializer())
+    val voteMute = Operation("voteMute", MemberRequest.serializer(), Empty.serializer())
+    val removeMember = Operation("removeMember", MemberRequest.serializer(), Empty.serializer())
 }
 
 /** The default channel of a zone: `<zoneId>.0` (wire-format.md "Channels"). */
@@ -267,6 +317,13 @@ enum class ErrorCode {
     NOT_CREATOR,
     CANNOT_LEAVE_DEFAULT,
     CANNOT_DELETE_DEFAULT,
+    MUTED,
+    CUSTOM_CHANNEL_ONLY,
+    DEFAULT_CHANNEL_ONLY,
+    USER_NOT_IN_CHANNEL,
+    USER_NOT_IN_ZONE,
+    CANNOT_TARGET_SELF,
+    REMOVED_FROM_CHANNEL,
     INTERNAL,
     UNKNOWN;
 
@@ -277,8 +334,8 @@ enum class ErrorCode {
 
 /** Why a [V2Client.call] didn't succeed. */
 sealed interface V2Error {
-    /** The server answered with an `error` reply. */
-    data class Server(val code: ErrorCode, val message: String?) : V2Error
+    /** The server answered with an `error` reply. [mutedUntil]: from `details` of a MUTED error. */
+    data class Server(val code: ErrorCode, val message: String?, val mutedUntil: Long? = null) : V2Error
 
     /** There was no open connection to send the request on. */
     data object NotConnected : V2Error

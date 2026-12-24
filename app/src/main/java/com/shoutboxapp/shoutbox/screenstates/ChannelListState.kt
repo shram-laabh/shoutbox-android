@@ -13,6 +13,8 @@ data class ChannelRow(
     val creatorPromoted: Boolean,
     /** null while it exists; else ChannelEntity.REMOVED_*. */
     val removed: String?,
+    /** The creator removed me from it. */
+    val removedFromChannel: Boolean = false,
 )
 
 /** A zone the user was in before, with its channels that still have messages on the phone. */

@@ -275,7 +275,7 @@ private fun ChannelRowItem(row: ChannelRow, onClick: () -> Unit, earlierSeenAt: 
         }
         if (!row.isDefault && row.joined && !row.isCreator && row.removed == null) add(stringResource(R.string.channels_joined))
         when (row.removed) {
-            null -> Unit
+            null -> if (row.removedFromChannel) add(stringResource(R.string.channels_removed_you))
             ChannelEntity.REMOVED_DELETED -> add(stringResource(R.string.channels_deleted))
             ChannelEntity.REMOVED_EXPIRED -> add(stringResource(R.string.channels_expired))
             else -> add(stringResource(R.string.channels_gone))

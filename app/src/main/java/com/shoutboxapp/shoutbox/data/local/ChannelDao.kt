@@ -55,6 +55,17 @@ interface ChannelDao {
     @Query("UPDATE channels SET notifications = :on WHERE channelId = :channelId")
     suspend fun setNotifications(channelId: String, on: Boolean)
 
+    /** My mute in [channelId] ends at [until]; null: not muted. */
+    @Query("UPDATE channels SET mutedUntil = :until WHERE channelId = :channelId")
+    suspend fun setMutedUntil(channelId: String, until: Long?)
+
+    /** The creator removed me from [channelId]. */
+    @Query(
+        "UPDATE channels SET removedFromChannel = 1, joined = 0, notifications = 0, mutedUntil = NULL, " +
+            "memberCount = MAX(memberCount - 1, 0) WHERE channelId = :channelId",
+    )
+    suspend fun markRemovedFromChannel(channelId: String)
+
     /** Default channels share one switch per user (wire-format.md "setChannelNotifications"). */
     @Query("UPDATE channels SET notifications = :on WHERE kind = 'default'")
     suspend fun setDefaultNotifications(on: Boolean)

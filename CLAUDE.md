@@ -25,7 +25,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M6a, 2026-12-24: protocol v2 with zones and channels, channel screens)
+## Current architecture (after M6c, 2026-12-24: protocol v2 with zones, channels and moderation)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
@@ -45,9 +45,10 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
   route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog; ⋮ → Blocked users, Log out),
   `BlockedUsersScreen` (`BlockedUsersViewModel`; unblock),
-  `ChatAppScreen` (one channel; Join button, ⋮ menu: members (with Block/Unblock), notifications, leave, delete;
-  long-press someone's message → Block; read-only notice from
-  `data/ChannelAccess` when sending isn't possible).
+  `ChatAppScreen` (one channel; Join button, ⋮ menu: members (a ⋮ per member: Mute/Unmute and Remove for the
+  creator, Block/Unblock), notifications, leave, delete; long-press someone's message → Block, Vote to mute (default
+  channel) or Mute (creator); moderation lines in the chat; "muted until …" in place of the input while muted;
+  read-only notice from `data/ChannelAccess` when sending isn't possible).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
     backoff, `reconnectNow`, exposes `isConnected` / `incoming`.
@@ -68,15 +69,18 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     `messages(channelId)` reads Room (single source of truth); duplicates are dropped by `messageId`.
   - `ChannelRepository`: `listChannels` on every login (stored via `ChannelDao.replaceZone`), channel pushes keep the
     stored list current, create / join / leave / delete / members / notifications. Old zones and removed channels
-    stay stored (read-only) so their messages stay readable; cleared on logout.
+    stay stored (read-only) so their messages stay readable; cleared on logout. Also moderation: mute / unmute /
+    voteMute / removeMember, and my own mute (`mutedUntil`) and removal (`removedFromChannel`) from pushes and lists.
+    `ChatRepository` turns the moderation pushes into chat lines (`MessageEntity.event`, `saveEvent`).
   - `BlockRepository`: the personal block list (app-only, open-questions #12), stored in Room; `MessageDao.latest`
     leaves blocked senders out in SQL, so the chat updates at once. Can't block yourself; cleared on logout.
   - `ChannelAccess.kt`: `channelAccess(channelId, channel, currentZone)` = can send, or why not.
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
-  - `local/AppDatabase`: one Room DB, file `notification_database`, v6: `messages` (`MessageEntity`, primary key
+  - `local/AppDatabase`: one Room DB, file `notification_database`, v7: `messages` (`MessageEntity`, primary key
     `messageId`), `zones` (`ZoneEntity`) and `channels` (`ChannelEntity`, `removed` set once deleted/expired/gone), `blocked_users` (`BlockedUserEntity`).
-    Migration 3→4 dropped the v1 tables; 4→5 added zones and channels and dropped the old "nearby" messages; 5→6 added `blocked_users`.
+    Migration 3→4 dropped the v1 tables; 4→5 added zones and channels and dropped the old "nearby" messages; 5→6 added `blocked_users`;
+    6→7 added `channels.mutedUntil` / `removedFromChannel` and `messages.event` / `eventUntil`.
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
   out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
