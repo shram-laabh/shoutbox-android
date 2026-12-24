@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -94,6 +96,7 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
     var menuOpen by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     val blockedIds by viewModel.blockedIds.collectAsStateWithLifecycle()
+    val replyingTo by viewModel.replyingTo.collectAsStateWithLifecycle()
     // Someone to block, mute, remove or vote against, once confirmed: from a message's long-press menu or the
     // members list.
     var target by remember { mutableStateOf<Target?>(null) }
@@ -221,11 +224,18 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                     textAlign = TextAlign.Center,
                 )
             } else {
+                Column(modifier = Modifier.imePadding()) {
+                replyingTo?.let { original ->
+                    ReplyBar(
+                        original,
+                        hidden = original.senderId in blockedIds,
+                        onCancel = viewModel::cancelReply,
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(8.dp)
-                        .imePadding(),
+                        .padding(8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     TextField(
@@ -254,6 +264,7 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                         Text(stringResource(R.string.chat_send))
                     }
                 }
+                }
             }
         },
         content = { padding ->
@@ -274,6 +285,14 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                     } else {
                         MessageBox(
                             msg,
+                            quoteHidden = msg.replyToSenderId != null && msg.replyToSenderId in blockedIds,
+                            onQuoteClick = {
+                                val i = uiState.chatHistory.indexOfFirst { it.messageId == msg.replyOf }
+                                if (i >= 0) coroutineScope.launch { listState.animateScrollToItem(i) }
+                            },
+                            onReply = if (uiState.access == ChannelAccess.CAN_SEND && !uiState.isMuted) {
+                                { viewModel.startReply(msg) }
+                            } else null,
                             onBlock = { target = Target(Action.BLOCK, msg.senderId, msg.username) },
                             onVote = if (uiState.canVote) {
                                 { target = Target(Action.VOTE, msg.senderId, msg.username) }
@@ -516,6 +535,44 @@ private fun MemberMenu(
     }
 }
 
+/** Above the message box while replying: who and what is being answered, and ✕ to stop. */
+@Composable
+private fun ReplyBar(original: ChatMessage, hidden: Boolean, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 12.dp)
+            .testTag("ReplyBar"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(
+                stringResource(R.string.reply_to, original.username),
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                if (hidden) stringResource(R.string.reply_quote_blocked) else original.text,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val cancelLabel = stringResource(R.string.reply_cancel)
+        IconButton(
+            onClick = onCancel,
+            modifier = Modifier
+                .testTag("CancelReply")
+                .semantics { contentDescription = cancelLabel },
+        ) {
+            Text("✕", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** A line about someone in the chat: muted, unmuted or removed. */
 @Composable
 private fun EventLine(message: ChatMessage) {
@@ -560,13 +617,18 @@ private fun ChannelAccess.noticeRes(): Int? = when (this) {
 }
 
 /**
- * One message. A long press on someone else's message opens a small menu: "Block", and "Vote to mute" ([onVote], in
- * the default channel) or "Mute" ([onMute], for a custom channel's creator) when given. Each then asks to confirm.
+ * One message, with the quote of the original above the text if it is a reply ([quoteHidden]: its sender is
+ * blocked; tapping the quote calls [onQuoteClick]). A long press opens a small menu: "Reply" ([onReply], where
+ * sending works), and on someone else's message "Block", and "Vote to mute" ([onVote], in the default channel) or
+ * "Mute" ([onMute], for a custom channel's creator). Block, vote and mute then ask to confirm.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBox(
     message: ChatMessage,
+    quoteHidden: Boolean = false,
+    onQuoteClick: () -> Unit = {},
+    onReply: (() -> Unit)? = null,
     onBlock: () -> Unit = {},
     onVote: (() -> Unit)? = null,
     onMute: (() -> Unit)? = null,
@@ -579,7 +641,7 @@ fun MessageBox(
             .fillMaxWidth()
             .background(Color.Black)
             .then(
-                if (message.isMine) Modifier
+                if (message.isMine && onReply == null) Modifier
                 else Modifier.combinedClickable(
                     onClick = {},
                     onLongClick = { menuOpen = true },
@@ -588,6 +650,14 @@ fun MessageBox(
             )
     ) {
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (onReply != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.reply)) },
+                    onClick = { menuOpen = false; onReply() },
+                    modifier = Modifier.testTag("MessageReply"),
+                )
+            }
+            if (message.isMine) return@DropdownMenu // the rest is about someone else
             if (onVote != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.vote_user, message.username)) },
@@ -625,6 +695,26 @@ fun MessageBox(
                 TimeDisplay(message.timestamp)
             }
             HorizontalDivider(thickness = 0.1.dp)
+            if (message.replyToUsername != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .background(Color(0xFF2A2A2A))
+                        .combinedClickable(onClick = onQuoteClick)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("ReplyQuote"),
+                ) {
+                    Text(message.replyToUsername, color = Color.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (quoteHidden) stringResource(R.string.reply_quote_blocked) else message.replyToText.orEmpty(),
+                        color = Color.LightGray,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Text(
                 text = message.text,
                 style = TextStyle(

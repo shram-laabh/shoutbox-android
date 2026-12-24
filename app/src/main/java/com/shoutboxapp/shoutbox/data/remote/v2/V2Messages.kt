@@ -190,6 +190,18 @@ data class MessagePush(
     val replyOf: String? = null,
     /** Server time, epoch milliseconds. Sort by this, never by the phone's clock. */
     val timestamp: Long,
+    /** For a reply: the original as the server had it (its first 100 characters), else null. */
+    val replyTo: ReplyQuote? = null,
+)
+
+/** What a reply shows of the message it answers; the server copies it, so it's there even without the original. */
+@Serializable
+data class ReplyQuote(
+    val messageId: String,
+    val senderId: String,
+    val senderUsername: String,
+    /** The first 100 characters, "…" added if it was longer. */
+    val text: String,
 )
 
 @Serializable
@@ -334,6 +346,7 @@ enum class ErrorCode {
     USER_NOT_IN_ZONE,
     CANNOT_TARGET_SELF,
     REMOVED_FROM_CHANNEL,
+    REPLY_NOT_FOUND,
     INTERNAL,
     UNKNOWN;
 

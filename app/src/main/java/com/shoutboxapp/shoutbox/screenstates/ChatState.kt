@@ -18,6 +18,11 @@ data class ChatMessage(
     val event: String? = null,
     /** The mute's end, for a mute line. */
     val eventUntil: Long? = null,
+    /** A reply: the original's id, and its quote (sender and first 100 characters); null otherwise. */
+    val replyOf: String? = null,
+    val replyToSenderId: String? = null,
+    val replyToUsername: String? = null,
+    val replyToText: String? = null,
 )
 
 data class ChatState(

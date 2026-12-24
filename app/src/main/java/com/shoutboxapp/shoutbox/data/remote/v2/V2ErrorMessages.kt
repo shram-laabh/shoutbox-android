@@ -44,6 +44,7 @@ fun ErrorCode.messageRes(): Int = when (this) {
     ErrorCode.USER_NOT_IN_ZONE -> R.string.error_user_not_in_zone
     ErrorCode.CANNOT_TARGET_SELF -> R.string.error_cannot_target_self
     ErrorCode.REMOVED_FROM_CHANNEL -> R.string.error_removed_from_channel
+    ErrorCode.REPLY_NOT_FOUND -> R.string.error_reply_not_found
     ErrorCode.INTERNAL -> R.string.error_server
     ErrorCode.BAD_REQUEST,
     ErrorCode.NOT_AUTHENTICATED,

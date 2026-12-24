@@ -81,9 +81,9 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [x] **M4g (app)** Notification tap opens that channel (M7); end-to-end test on two emulators (backend PR #74,
   deployed 2026-12-24: the notification push carries `channelId`/`channelName`)
 
-## M5: Replies (status: todo; needs M8b, open-questions #3 decided 2026-12-24)
-- [ ] Reply to a message (long-press → reply); send `replyOf`; `REPLY_NOT_FOUND` → "too old to reply to"
-- [ ] Show the quote (`replyTo`, from the server) above a reply; tap it to jump to the original if it's on the phone
+## M5: Replies (status: done and tested 2026-12-24; open-questions #3 decided 2026-12-24)
+- [x] Reply to a message (long-press → reply); send `replyOf`; `REPLY_NOT_FOUND` → "too old to reply to"
+- [x] Show the quote (`replyTo`, from the server) above a reply; tap it to jump to the original if it's on the phone
 
 ## M6: Blocking & moderation (status: done and tested 2026-12-24; open-questions 12–15, 19, 23 decided 2026-12-24)
 - [x] **M6a (app)** Personal block, app-only: block from a message or the members list, hide their messages

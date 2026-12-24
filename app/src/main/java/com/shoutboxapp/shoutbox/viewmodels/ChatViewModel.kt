@@ -19,6 +19,7 @@ import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
 import com.shoutboxapp.shoutbox.data.remote.v2.messageRes
 import com.shoutboxapp.shoutbox.data.remote.v2.zoneOfDefaultChannel
+import com.shoutboxapp.shoutbox.screenstates.ChatMessage
 import com.shoutboxapp.shoutbox.screenstates.ChatState
 import com.shoutboxapp.shoutbox.screenstates.MembersState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -128,6 +129,18 @@ class ChatViewModel @Inject constructor(
     /** What's typed in the message box; kept if sending fails so nothing is lost. */
     val draft: StateFlow<String> = _draft.asStateFlow()
 
+    private val _replyingTo = MutableStateFlow<ChatMessage?>(null)
+    /** The message the next one replies to (shown above the message box), or null. */
+    val replyingTo: StateFlow<ChatMessage?> = _replyingTo.asStateFlow()
+
+    fun startReply(message: ChatMessage) {
+        if (message.event == null) _replyingTo.value = message
+    }
+
+    fun cancelReply() {
+        _replyingTo.value = null
+    }
+
     private val _error = MutableStateFlow<Int?>(null)
     /** A one-off message (an error, or "vote counted") for the UI to show as a toast, then clear with [clearError]. */
     val error: StateFlow<Int?> = _error.asStateFlow()
@@ -154,10 +167,16 @@ class ChatViewModel @Inject constructor(
         if (text.isBlank() || sending.value || state.value.access != ChannelAccess.CAN_SEND) return
         sending.value = true
         viewModelScope.launch {
-            when (val result = chat.send(channelId, text)) {
-                is V2Result.Ok -> _draft.update { if (it == text) "" else it }
+            val replyTo = _replyingTo.value
+            when (val result = chat.send(channelId, text, replyTo)) {
+                is V2Result.Ok -> {
+                    _draft.update { if (it == text) "" else it }
+                    _replyingTo.update { if (it == replyTo) null else it }
+                }
                 is V2Result.Failed -> {
                     val error = result.error
+                    // The original is too old (the server keeps 24 hours): the text stays, to send as a plain message.
+                    if (error is V2Error.Server && error.code == ErrorCode.REPLY_NOT_FOUND) _replyingTo.value = null
                     // Muted meanwhile (a push missed while away): the box turns into "muted until …".
                     if (error is V2Error.Server && error.code == ErrorCode.MUTED && error.mutedUntil != null) {
                         channels.noteMuted(channelId, error.mutedUntil)

@@ -168,4 +168,11 @@
     <string name="event_vote_muted_you">You were muted by votes until %1$s</string>
     <string name="event_unmuted_you">You were unmuted</string>
     <string name="event_removed_you">You were removed from the channel</string>
+
+    <!-- Replies (M5) -->
+    <string name="reply">Reply</string>
+    <string name="reply_to">Replying to %1$s</string>
+    <string name="reply_cancel">Stop replying</string>
+    <string name="reply_quote_blocked">A message from someone you blocked</string>
+    <string name="error_reply_not_found">Too old to reply to. Your text is kept.</string>
 </resources>
