@@ -20,10 +20,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Version 6 (M6a, personal block) adds `blocked_users`.
  *
  * Version 7 (M6c, moderation) adds `channels.mutedUntil` / `removedFromChannel` and `messages.event` / `eventUntil`.
+ *
+ * Version 8 (M5, replies) adds the reply quote to `messages`: `replyToSenderId`, `replyToSenderUsername`, `replyToText`.
  */
 @Database(
     entities = [MessageEntity::class, ZoneEntity::class, ChannelEntity::class, BlockedUserEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -106,9 +108,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `replyToSenderId` TEXT")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `replyToSenderUsername` TEXT")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `replyToText` TEXT")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, FILE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
     }
 }

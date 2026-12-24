@@ -25,7 +25,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M6c, 2026-12-24: protocol v2 with zones, channels and moderation)
+## Current architecture (after M5, 2026-12-24: protocol v2 with zones, channels, moderation, history and replies)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
@@ -45,7 +45,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
   route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog; ⋮ → Blocked users, Log out),
   `BlockedUsersScreen` (`BlockedUsersViewModel`; unblock),
-  `ChatAppScreen` (one channel; Join button, ⋮ menu: members (a ⋮ per member: Mute/Unmute and Remove for the
+  `ChatAppScreen` (one channel; long-press → Reply (strip above the input, quote above each reply); Join button, ⋮ menu: members (a ⋮ per member: Mute/Unmute and Remove for the
   creator, Block/Unblock), notifications, leave, delete; long-press someone's message → Block, Vote to mute (default
   channel) or Mute (creator); moderation lines in the chat; "muted until …" in place of the input while muted;
   read-only notice from `data/ChannelAccess` when sending isn't possible).
@@ -64,7 +64,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     sent at login, reused on every reconnect until the next `start()`, so the zone stays put while the app is open;
     the first login after `start()` waits up to 5 s for a fresh reading via `refreshLocation`), `SessionStore` / `DataStoreSessionStore` (token encrypted with an
     Android Keystore key, excluded from backups), `FirebaseIdTokens`.
-  - `ChatRepository`: `send(channelId, text)` (saves our message with the server's id and time), saves `message`
+  - `ChatRepository`: `send(channelId, text, replyTo)` (saves our message with the server's id and time), saves `message`
     pushes and FCM data (`messageFromFcmData`), `loadHistory(channelId)` (`channelHistory`: what's newer than the newest
     stored message; `ChatViewModel` calls it whenever the channel becomes readable), keeps the newest 10,000 messages,
     clears them on logout.
@@ -79,10 +79,11 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   - `ChannelAccess.kt`: `channelAccess(channelId, channel, currentZone)` = can send, or why not.
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
-  - `local/AppDatabase`: one Room DB, file `notification_database`, v7: `messages` (`MessageEntity`, primary key
+  - `local/AppDatabase`: one Room DB, file `notification_database`, v8: `messages` (`MessageEntity`, primary key
     `messageId`), `zones` (`ZoneEntity`) and `channels` (`ChannelEntity`, `removed` set once deleted/expired/gone), `blocked_users` (`BlockedUserEntity`).
     Migration 3→4 dropped the v1 tables; 4→5 added zones and channels and dropped the old "nearby" messages; 5→6 added `blocked_users`;
-    6→7 added `channels.mutedUntil` / `removedFromChannel` and `messages.event` / `eventUntil`.
+    6→7 added `channels.mutedUntil` / `removedFromChannel` and `messages.event` / `eventUntil`; 7→8 the reply quote
+    (`messages.replyToSenderId` / `replyToSenderUsername` / `replyToText`).
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
   out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in

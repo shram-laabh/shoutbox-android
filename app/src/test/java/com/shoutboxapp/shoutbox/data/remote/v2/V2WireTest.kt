@@ -301,7 +301,7 @@ class V2WireTest {
             "OUT_OF_ZONE", "CHANNEL_NOT_FOUND", "CHANNEL_NAME_INVALID", "CHANNEL_NAME_TAKEN", "CHANNEL_LIMIT_REACHED",
             "ZONE_FULL", "NOT_CREATOR", "CANNOT_LEAVE_DEFAULT", "CANNOT_DELETE_DEFAULT", "INTERNAL",
             "MUTED", "CUSTOM_CHANNEL_ONLY", "DEFAULT_CHANNEL_ONLY", "USER_NOT_IN_CHANNEL", "USER_NOT_IN_ZONE",
-            "CANNOT_TARGET_SELF", "REMOVED_FROM_CHANNEL",
+            "CANNOT_TARGET_SELF", "REMOVED_FROM_CHANNEL", "REPLY_NOT_FOUND",
         )
         codes.forEach { assertEquals(it, ErrorCode.fromWire(it).name) }
     }
@@ -466,7 +466,12 @@ class V2WireTest {
     fun `channelHistory reply`() = assertEquals(
         ChannelHistoryReply(
             "c12",
-            listOf(MessagePush("m990", "c12", "88", "asha_k", "count me in", replyOf = "m981", timestamp = 1769000060000)),
+            listOf(
+                MessagePush(
+                    "m990", "c12", "88", "asha_k", "count me in", replyOf = "m981", timestamp = 1769000060000,
+                    replyTo = ReplyQuote("m981", "1234", "chaiwala42", "hi"),
+                ),
+            ),
         ),
         reply(
             Operations.channelHistory,
@@ -478,6 +483,23 @@ class V2WireTest {
                  "replyTo": {"messageId": "m981", "senderId": "1234", "senderUsername": "chaiwala42", "text": "hi"},
                  "timestamp": 1769000060000}
               ]}}""",
+        ),
+    )
+
+    @Test
+    fun `reply push`() = assertEquals(
+        Push.Message(
+            MessagePush(
+                messageId = "m990", channelId = "c12", senderId = "88", senderUsername = "asha_k", text = "count me in",
+                replyOf = "m981", timestamp = 1769000060000, replyTo = ReplyQuote("m981", "1234", "chaiwala42", "hi"),
+            ),
+        ),
+        push(
+            """{"type": "message", "payload": {
+              "messageId": "m990", "channelId": "c12", "senderId": "88", "senderUsername": "asha_k",
+              "text": "count me in", "replyOf": "m981",
+              "replyTo": {"messageId": "m981", "senderId": "1234", "senderUsername": "chaiwala42", "text": "hi"},
+              "timestamp": 1769000060000}}""",
         ),
     )
 }

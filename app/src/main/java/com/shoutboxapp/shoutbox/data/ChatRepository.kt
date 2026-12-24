@@ -91,14 +91,14 @@ class ChatRepository(
     }
 
     /**
-     * Sends [text] to [channelId]. On success the message is saved with the server's id and time, so it
-     * shows up in order right away.
+     * Sends [text] to [channelId], as a reply to [replyTo] if given. On success the message is saved with the
+     * server's id and time, so it shows up in order right away, with the same quote the server makes ([quoteOf]).
      */
-    suspend fun send(channelId: String, text: String): V2Result<SendMessageReply> {
+    suspend fun send(channelId: String, text: String, replyTo: ChatMessage? = null): V2Result<SendMessageReply> {
         val me = session.state.value as? SessionState.SignedIn
         if (me == null || !session.isReady.value) return V2Result.Failed(V2Error.NotConnected)
         val trimmed = text.trim()
-        val result = client.call(Operations.sendMessage, SendMessageRequest(channelId, trimmed, replyOf = null))
+        val result = client.call(Operations.sendMessage, SendMessageRequest(channelId, trimmed, replyOf = replyTo?.messageId))
         if (result is V2Result.Ok) {
             save(
                 MessageEntity(
@@ -107,8 +107,11 @@ class ChatRepository(
                     senderId = me.userId,
                     senderUsername = me.username.orEmpty(),
                     text = trimmed,
-                    replyOf = null,
+                    replyOf = replyTo?.messageId,
                     timestamp = result.value.timestamp,
+                    replyToSenderId = replyTo?.senderId,
+                    replyToSenderUsername = replyTo?.username,
+                    replyToText = replyTo?.let { quoteOf(it.text) },
                 ),
             )
         }
@@ -182,9 +185,20 @@ fun MessagePush.toEntity() = MessageEntity(
     senderId = senderId,
     senderUsername = senderUsername,
     text = text,
-    replyOf = replyOf,
+    replyOf = replyOf ?: replyTo?.messageId,
     timestamp = timestamp,
+    replyToSenderId = replyTo?.senderId,
+    replyToSenderUsername = replyTo?.senderUsername,
+    replyToText = replyTo?.text,
 )
+
+/** wire-format.md `replyTo.text`: the first [REPLY_QUOTE_LENGTH] characters, "…" added if longer (as the server does). */
+fun quoteOf(text: String): String {
+    if (text.codePointCount(0, text.length) <= REPLY_QUOTE_LENGTH) return text
+    return text.substring(0, text.offsetByCodePoints(0, REPLY_QUOTE_LENGTH)) + "…"
+}
+
+private const val REPLY_QUOTE_LENGTH = 100
 
 /**
  * Reads the data part of an FCM push (wire-format.md: the `message` fields as strings, `type` =
@@ -200,6 +214,9 @@ fun messageFromFcmData(data: Map<String, String>): MessageEntity? {
         text = data["text"] ?: return null,
         replyOf = data["replyOf"]?.takeIf { it.isNotEmpty() },
         timestamp = data["timestamp"]?.toLongOrNull() ?: return null,
+        replyToSenderId = data["replyToSenderId"],
+        replyToSenderUsername = data["replyToSenderUsername"],
+        replyToText = data["replyToText"],
     )
 }
 
@@ -212,4 +229,8 @@ private fun MessageEntity.toChatMessage(myUserId: String?) = ChatMessage(
     isMine = senderId == myUserId,
     event = event,
     eventUntil = eventUntil,
+    replyOf = replyOf,
+    replyToSenderId = replyToSenderId,
+    replyToUsername = replyToSenderUsername,
+    replyToText = replyToText,
 )

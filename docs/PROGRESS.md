@@ -5,6 +5,26 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): M5 replies
+Branch `m5-replies`.
+
+**Done**
+- Room v8: `messages.replyToSenderId` / `replyToSenderUsername` / `replyToText` (the server's quote); migration 7→8
+  adds the columns. Pushes, history and FCM data store the quote; my own reply is stored with the same quote, cut the
+  same way (`quoteOf`: 100 characters, emoji counted as one, "…").
+- Long-press any message (mine too) → Reply, wherever sending works (not while muted). A strip above the message box
+  shows who and what is being answered, with ✕. The quote sits above a reply's text; tapping it scrolls to the
+  original if it's on the phone. A blocked sender's quote reads "A message from someone you blocked".
+- `REPLY_NOT_FOUND` → "Too old to reply to. Your text is kept." and the reply strip goes away. 130 unit tests pass.
+
+**Tested on production**
+- test_9991 replied to test_9999's "Before join one" in "History test"; both phones show the quote above "Reply one".
+- Replying to a Nearby message from before the server kept messages: refused with the toast, the text stayed.
+
+**Next**
+- Roadmap left: the Play release (owner: new developer account), the connection status indicator and instrumented UI
+  tests (M8 leftovers, including rewriting the old `AppMainUiTest`), open questions #16, #20, #21, #22.
+
 ## 2026-12-24 (late night): M8 history (contract, backend, app)
 Docs PR #75 (contract), backend PR #76 (`m8b-history.main`, merged and deployed), app branch `m8c-history`.
 

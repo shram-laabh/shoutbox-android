@@ -261,4 +261,59 @@ class ChatRepositoryTest {
         reply(i, """{"channelId":"$CHANNEL","messages":[]}""")
         assertTrue(loaded.await() is V2Result.Ok)
     }
+
+    // ---- Replies ----
+
+    @Test
+    fun `a reply is sent with replyOf and saved with the same quote the server makes`() = runTest {
+        val repository = newRepository()
+        transport.receive(push("m1", text = "x".repeat(120), time = 100))
+        val original = repository.messages(CHANNEL).first().single()
+
+        val result = async { repository.send(CHANNEL, "me too", replyTo = original) }
+        runCurrent()
+        val i = transport.sent.indexOfLast { it.contains("\"sendMessage\"") }
+        assertEquals("m1", transport.payloadOf(i)["replyOf"]!!.jsonPrimitive.content)
+        reply(i, """{"messageId":"m2","timestamp":200}""")
+        assertTrue(result.await() is V2Result.Ok)
+
+        val mine = repository.messages(CHANNEL).first().last()
+        assertEquals("m1", mine.replyOf)
+        assertEquals("ravi", mine.replyToUsername)
+        assertEquals("77", mine.replyToSenderId)
+        assertEquals("x".repeat(100) + "…", mine.replyToText)
+    }
+
+    @Test
+    fun `a pushed reply keeps the server's quote, even without the original`() = runTest {
+        val repository = newRepository()
+        transport.receive("""{"type":"message","payload":{"messageId":"m2","channelId":"$CHANNEL","senderId":"88",
+            "senderUsername":"meena","text":"count me in","replyOf":"m1",
+            "replyTo":{"messageId":"m1","senderId":"77","senderUsername":"ravi","text":"cricket at 6?"},"timestamp":200}}""")
+        val m = repository.messages(CHANNEL).first().single()
+        assertEquals("m1", m.replyOf)
+        assertEquals("ravi", m.replyToUsername)
+        assertEquals("cricket at 6?", m.replyToText)
+    }
+
+    @Test
+    fun `FCM data of a reply carries the quote`() {
+        val m = messageFromFcmData(
+            mapOf(
+                "type" to "message", "messageId" to "m2", "channelId" to CHANNEL, "channelName" to "",
+                "senderId" to "88", "senderUsername" to "meena", "text" to "count me in", "timestamp" to "200",
+                "replyOf" to "m1", "replyToSenderId" to "77", "replyToSenderUsername" to "ravi", "replyToText" to "chai?",
+            ),
+        )!!
+        assertEquals("m1", m.replyOf)
+        assertEquals("ravi", m.replyToSenderUsername)
+        assertEquals("chai?", m.replyToText)
+    }
+
+    @Test
+    fun `quotes are cut at 100 characters, counting emoji as one`() {
+        assertEquals("short", quoteOf("short"))
+        assertEquals("x".repeat(100), quoteOf("x".repeat(100)))
+        assertEquals("😀".repeat(100) + "…", quoteOf("😀".repeat(101)))
+    }
 }

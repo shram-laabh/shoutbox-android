@@ -27,6 +27,10 @@ data class MessageEntity(
     val event: String? = null,
     /** The mute's end, for [EVENT_MUTED] and [EVENT_VOTE_MUTED]. */
     val eventUntil: Long? = null,
+    /** For a reply, the quote of the original (wire-format.md `replyTo`): its sender and first 100 characters. */
+    val replyToSenderId: String? = null,
+    val replyToSenderUsername: String? = null,
+    val replyToText: String? = null,
 ) {
     companion object {
         /** The creator muted the user. */
