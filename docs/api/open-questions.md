@@ -58,11 +58,27 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
      creator (as when a creator leaves). The app shows "You're in a new area", and the old zones' channels stay
      **readable but not sendable**: sending only in the current zone.
    - **Old messages stay on the phone** with no time limit, under one overall cap on stored messages (all zones and
-     channels together): past the cap the oldest are deleted. The cap is 1,000 today; proposed 10,000 for M4 (at
+     channels together): past the cap the oldest are deleted. The cap is 1,000 today; **10,000** from M4 (accepted; at
      most ~10 MB).
    - **Border drift:** the server keeps the user in their previous zone if the new position is within ~100 m of it,
      so GPS drift at a border doesn't flip zones (and drop custom channels) at every login.
-7. **OPEN: `list channel(token, H3ID)` input.** Should the client compute H3 indexes? That means bundling the H3 library with native code. Simpler for the client: send lat/lng, or let the server use the user's known zone. Should the default channel (`hexGroup.0`) be included in the list?
+7. **DECIDED (2026-12-24): Zones, and what `listChannels` sends.**
+   - **The app knows only coordinates.** `listChannels` sends `lat`/`lng`: the location the app logged in with
+     (#6: the zone is fixed while the app is open). The server works out the zone; the app never computes H3.
+   - **A zone is one or more H3 cells.** By default every **H3 resolution 7** cell (~2.8 km across, 5.2 km²) is a
+     zone of its own. The server can also keep **defined zones** for meaningful places (a college building, a concert
+     ground), made of finer cells (resolution 8–11+) in any shape. Each cell belongs to exactly one zone, so defined
+     zones never overlap (the server rejects an overlap); a defined zone takes its area out of the resolution-7 zone
+     around it. Lookup: check the defined zones from the finest resolution down to 8, else the resolution-7 cell.
+     Who defines zones and with what tool: later (start with a hand-filled table on the server).
+     Note: today's "nearby" is a 5 km circle (~78 km²), so a default zone is ~15× smaller.
+   - **When:** the app asks for the list as soon as it's opened. Channels created later in that zone reach the app
+     as a server push, so the list on the phone stays current (part of #8).
+   - **Border rule (#6) and defined zones:** entering a defined zone is immediate; the ~100 m "stay in the previous
+     zone" rule applies only when leaving a zone.
+   - **The default channel is listed first.**
+   - **Zone in replies:** `zoneId`, `kind` (`default` or `defined`) and `zoneName` (defined zones only). The app shows
+     "Nearby" for default zones. Place names for default zones: #22.
 8. **OPEN: Server-initiated channel events.** Does the server push events for:
    - channel expired (4h inactivity)?
    - channel deleted by its creator?
@@ -85,6 +101,21 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
     expiry** (blocking sets it to now + 30 min; `sendMessage` is rejected while it is in the future). A mute
     overwrites the join time, so after the mute ends the user looks as if they joined 30 minutes after being muted
     and drops in the promotion order. Suggested fix: store two values per channel, `joinedAt` and `mutedUntil`.
+
+21. **OPEN (from #7, 2026-12-24): Indoor GPS and small defined zones.** Inside buildings the phone's position can be
+    off by 30–100 m, so a building drawn tightly at resolution 11 (~57 m cells) would miss people standing in it.
+    Suggestion: define zones with a margin of one ring of cells around the place. To decide when zones get defined.
+22. **OPEN (from #7, 2026-12-24): Place names for default zones** (show "Connaught Place" instead of "Nearby").
+    The server would look up a name once per resolution-7 cell (reverse geocoding) and remember it. Notes so far:
+    - Only cells where users actually are need a name: likely a few thousand, each looked up once.
+    - **Google Geocoding API:** 10,000 free requests a month, then paid per 1,000. At that volume, about free. To
+      check before choosing: the current rate, and Google's terms on storing results (they limit keeping Google
+      content, which matters for a name kept per cell) and on showing it without a Google map.
+    - **OpenStreetMap Nominatim (public server):** free, but at most 1 request/s and it discourages app traffic;
+      fine for a one-off lookup per cell from the server, with a cache. OSM data may be stored, with attribution
+      ("© OpenStreetMap contributors"). Paid OSM-based providers (LocationIQ, OpenCage, Stadia Maps…) or our own
+      Nominatim if it grows.
+    - The name of a ~2.8 km hexagon is a guess (the nearest locality); it can be wrong near borders.
 
 ## Lower priority
 
