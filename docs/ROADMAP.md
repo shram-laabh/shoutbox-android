@@ -64,16 +64,21 @@ The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 ser
   `ShoutRepository`), `NameRepository`, `LegacyDataImporter`; Room v4 replaces `notification_table` / `name_table`
   with `messages` (old v1 messages are dropped)
 
-## M4: Zones & channels (status: blocked: open-questions 6–11)
-- [ ] Show current zone name in the top bar
-- [ ] Channel list screen (default channel + custom channels, member counts)
-- [ ] Create channel (name input; handle "out of zone", 2-channel limit)
-- [ ] Join / leave channel
-- [ ] Delete channel (creator only)
-- [ ] Members list
-- [ ] Per-channel chat screen; Room stores messages by `channelID`
-- [ ] Handle channel expiry / deletion / creator promotion events
-- [ ] Location updates when the user changes zone
+## M4: Zones & channels (status: in progress; open-questions 6–11 decided 2026-12-24)
+One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
+- [ ] **M4a** Wire format for zones and channels (`api/wire-format.md`)
+- [ ] **M4b (backend)** Zones: H3 resolution 7 + defined zones table, zone at login (with the ~100 m border rule),
+  default channel per zone, `sendMessage` / `message` by channel instead of `"nearby"`
+- [ ] **M4c (backend)** Custom channels: `listChannels`, `createChannel`, `joinChannel`, `leaveChannel` (creator
+  promotion), `deleteChannel`, `channelMembers`, `setChannelNotifications`, 4-hour expiry, channel pushes; zone change
+  drops the old zone's custom channels; FCM only for channels with notifications on, with `channelName`
+- [ ] **M4d (app)** Data layer: v2 classes for the new operations and pushes; Room: channels and zones tables, messages
+  by `channelId`, cap 1,000 → 10,000; `ChannelRepository`
+- [ ] **M4e (app)** Channel list screen (zone name in the top bar, default channel first, member counts, live
+  updates); per-channel chat screen; old zones and removed channels read-only
+- [ ] **M4f (app)** Create channel (name rules, errors), join / leave, delete (creator only), members list
+  (custom channels; a count for the default channel), notification switch per channel
+- [ ] **M4g (app)** Notification tap opens that channel (M7); end-to-end test on two emulators
 
 ## M5: Replies (status: todo; needs M2 + M4)
 - [ ] Reply to a message (long-press → reply); send `replyOf`
@@ -90,7 +95,7 @@ The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 ser
   the messages silently, without a notification)
 - [x] FCM data push → saved to Room (ignored while logged out); Android shows the notification push itself in the
   "Messages" channel with a monochrome icon; tapping it opens the app on the chat
-- [ ] Open the right channel from a notification (needs M4 channels)
+- [ ] Open the right channel from a notification (M4g)
 - [x] Backend BB-13: logout must stop pushes to that phone (backend PR #71, deployed 2026-12-24)
 - [x] Test with two accounts: a message sent while the other phone is in the background shows a notification
 - [x] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM (M3c: `messages` table keyed by
