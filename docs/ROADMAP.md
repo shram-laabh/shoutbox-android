@@ -85,13 +85,13 @@ The app now runs entirely on protocol v2 (`/v2/ws`); v1 code is gone (the v1 ser
 - [ ] Muted state: disable input and show time remaining
 - [ ] (If wanted) personal block: hide a user's messages locally
 
-## M7: Notifications & polish (status: in progress; app side done and tested 2026-12-24, waits for backend BB-13 and M4)
+## M7: Notifications & polish (status: in progress; done and tested 2026-12-24 except opening a channel, which waits for M4)
 - [x] Close the connection while the app is in the background, so the server sends FCM pushes (an open connection got
   the messages silently, without a notification)
 - [x] FCM data push → saved to Room (ignored while logged out); Android shows the notification push itself in the
   "Messages" channel with a monochrome icon; tapping it opens the app on the chat
 - [ ] Open the right channel from a notification (needs M4 channels)
-- [ ] Backend BB-13: logout must stop pushes to that phone (fix in backend PR #71, open)
+- [x] Backend BB-13: logout must stop pushes to that phone (backend PR #71, deployed 2026-12-24)
 - [x] Test with two accounts: a message sent while the other phone is in the background shows a notification
 - [x] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM (M3c: `messages` table keyed by
   `messageId`, insert-or-ignore)

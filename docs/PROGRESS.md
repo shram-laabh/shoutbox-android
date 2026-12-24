@@ -5,6 +5,22 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (evening): BB-13 fixed on production
+Merged today: #62 (M7 notifications), backend #71 (BB-13).
+
+**Done**
+- Backend #71 deployed (CI/CD on merge to main). Checked on production with the two emulators: `test_9999` logged out
+  and went to the background → a message from `test_9991` reached it neither as a notification nor as any FCM push;
+  after logging in again, the next message showed a notification.
+
+**Next**
+- M7 is done apart from opening a channel from a notification (needs M4). M4–M6 wait for open-questions 6–15.
+
+**Notes**
+- Logging out clears the saved chat, so the chat starts empty after logging in again (no history until M8).
+
+---
+
 ## 2026-12-24 (later): M7 notifications, app side
 Branch `m7-notifications`. Merged today: #60 (M3c), #61 (open question #20, `clientMessageId` proposal).
 

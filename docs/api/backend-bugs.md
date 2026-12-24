@@ -171,7 +171,7 @@ stuck receiver stopped delivery for everyone), and on `msg_store` when there was
 stopped after 256 chats). After the fix: no crash under stress, 0 data races (was 5 per v1 test run).
 
 ## BB-13: v2 keeps sending pushes to a phone after logout
-**Status:** Fix in backend PR #71 (open), reproduced by a failing test first ·
+**Status:** Fixed in backend PR #71 (merged and deployed 2026-12-24; checked on production with two emulators) ·
 **Severity:** Medium (privacy: a logged-out phone keeps showing other
 people's messages) · **Found:** 2026-12-24
 
