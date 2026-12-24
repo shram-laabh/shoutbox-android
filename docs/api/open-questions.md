@@ -102,7 +102,11 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
    - Not covered here: messages sent while the connection was dead but the server hadn't noticed yet (e.g. in a lift)
      are lost: neither delivered nor pushed. Once the server notices, it sends FCM instead, and the app saves those
      even while open. Fix with history (M8) and `clientMessageId` (#20).
-10. **OPEN: Default channel.** Is every user automatically in their zone's default channel?
+10. **DECIDED (2026-12-24): Everyone is in their zone's default channel.** Joined automatically at login in a zone;
+    it can't be left.
+    - **Notifications per channel, chosen by the user in settings** (default channel and each custom channel), on by
+      default. The choice is stored **on the server**, so it doesn't send those pushes at all (instead of the phone
+      receiving and hiding them). Which other events cause a notification: #16.
 11. **OPEN: Create-channel limits.** What is the error when the creator already has 2 channels, or when the zone has no free IDs (256 max)? Are there limits on channel name length or characters?
 
 ## Needed before M4 (Blocking)
