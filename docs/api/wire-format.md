@@ -1,8 +1,9 @@
 # Wire format (protocol v2)
 
 How the app and the backend talk over the WebSocket. Decided 2026-12-21 (open-questions #1, #4, #5).
-Covers the envelope, errors, login, usernames and messages (open-questions #2, #17, #18 decided 2026-12-22). Channel,
-history and blocking operations get added here as their open questions are answered; they all use the same envelope.
+Covers the envelope, errors, login, usernames and messages (open-questions #2, #17, #18 decided 2026-12-22), and zones
+and channels (open-questions #6–#11 decided 2026-12-24; M4). History and blocking operations get added here as their
+open questions are answered; they all use the same envelope.
 
 ## Transport
 - **WebSocket only.** No HTTP/REST endpoints.
@@ -67,11 +68,10 @@ that number or creates one (own `userId`), issues an access token, stores it (me
   "accessTokenExpiresAt": 1769000000000,
   "userId": "1234",
   "username": null,
-  "zoneId": "8a2a1072b59ffff",
-  "zoneName": "Connaught Place"
+  "zone": {"zoneId": "872a1072bffffff", "kind": "default", "zoneName": null}
 }}
 ```
-- **Until zones exist (M4), `zoneId` and `zoneName` are `null`.**
+- `zone`: the user's zone for this connection, worked out from `lat`/`lng` (see [Zones](#zones)).
 - `username` is `null` for a new user, who must then choose one with [`setUsername`](#setusername).
 - Errors: `FIREBASE_TOKEN_INVALID` (bad, expired or wrong-project Firebase token), `BAD_REQUEST`.
 
@@ -89,8 +89,7 @@ First message on every new connection when the app has an access token.
   "accessTokenExpiresAt": 1769000000000,
   "userId": "1234",
   "username": "chaiwala42",
-  "zoneId": "8a2a1072b59ffff",
-  "zoneName": "Connaught Place"
+  "zone": {"zoneId": "d7", "kind": "defined", "zoneName": "IIT Delhi Main Building"}
 }}
 ```
 - Error `TOKEN_INVALID` (unknown, expired or revoked token): the server **keeps the connection open, not logged in**.
@@ -137,12 +136,189 @@ Sent once, after the first login, when the login reply had `"username": null`.
 - Errors: `USERNAME_TAKEN`, `USERNAME_INVALID`, `USERNAME_ALREADY_SET`.
 - Until a username is set, `sendMessage` gets `USERNAME_REQUIRED`.
 
-## Messages
+## Zones
+Decided in open-questions #6 and #7.
+- **The app only knows coordinates.** The server works out the zone; the app never computes H3 indexes.
+- **Default zones:** every H3 resolution-7 cell (~2.8 km across) is a zone. `zoneId` is the H3 index as a hex string
+  (`"872a1072bffffff"`), `kind` is `"default"`, `zoneName` is `null` (the app shows "Nearby"; place names:
+  open-questions #22).
+- **Defined zones:** places such as a college building or a concert ground, defined on the server as a set of finer H3
+  cells (resolution 8 and up) in any shape. `zoneId` is `"d"` + a number (`"d7"`), `kind` is `"defined"`, `zoneName`
+  is the place's name. Each cell belongs to exactly one zone (defined zones never overlap); a defined zone takes its
+  area out of the resolution-7 zone around it.
+- **Lookup:** the defined zones, from the finest resolution down to 8; otherwise the resolution-7 cell.
+- **Border rule:** at login, if the user's previous zone is within ~100 m of the new position, they stay in it, unless
+  the new position is inside a defined zone (entering a defined zone is immediate).
+- **One zone per connection.** The zone is set at `userAuth` / `tokenAuth` and doesn't change while the connection is
+  open. The app sends the same location on every reconnect while it stays on screen, and a fresh one when it comes
+  back from the background. There is no `updateLocation`.
+- **Changing zone** (a login lands in a different zone than the user's last one): the server removes the user from the
+  old zone's custom channels (with creator promotion, see [`leaveChannel`](#leavechannel)), and their pushes stop.
+  The app keeps the old zones' messages on the phone, readable but not sendable.
 
-### Channels until M4: `"nearby"`
-Zones and channels aren't built yet (open-questions 6–11). Until then there is **one channel, `"nearby"`**: a
-message reaches every v2 user within **5 km** of the sender's location at their last `userAuth` / `tokenAuth`, like
-protocol v1. Any other `channelId` gets `NOT_IN_CHANNEL`. Real channels replace this in M4.
+## Channels
+Decided in open-questions #8–#11.
+- **Default channel:** one per zone, `channelId` = `zoneId` + `".0"` (`"872a1072bffffff.0"`). Everyone whose zone it
+  is belongs to it, automatically; it can't be left or deleted.
+- **Custom channels:** created by users, at most **256** per zone. `channelId` is `"c"` + a number (`"c1043"`) and is
+  **never reused**, so messages stored on a phone under an old channel's id never mix with a new channel. (The spec's
+  `hexGroup.1..256` numbering stays inside the server, as the 256 limit.)
+- **Creator:** each custom channel has one. A user can be creator of at most **2** channels at once, however they
+  became creator (created or promoted).
+- **Expiry:** a custom channel with no message for **4 hours** (counted from its last message, or from its creation if
+  it has none) is removed: [`channelRemoved`](#channelremoved-push) with `"reason": "expired"`.
+- **Membership** is kept on the server: closing the app or losing the connection never removes anyone from a channel.
+- A username is required before `createChannel` or `joinChannel` (`USERNAME_REQUIRED`).
+- **Channel names:** 3–30 characters after trimming spaces at the ends; English letters `A–Z a–z`, digits, spaces and
+  `- _ & ' .`; unique within a zone, ignoring case. Stored as typed.
+
+### Channel object
+Used in replies and pushes.
+```json
+{
+  "channelId": "c1043",
+  "kind": "custom",
+  "name": "Cricket tonight",
+  "memberCount": 12,
+  "joined": true,
+  "isCreator": false,
+  "creatorUsername": "chaiwala42",
+  "notifications": true,
+  "createdAt": 1769000000000,
+  "lastMessageAt": 1769000500000
+}
+```
+- `kind`: `"default"` or `"custom"`. For the default channel: `name` is `null` (the app shows the zone's name or
+  "Nearby"), `creatorUsername` is `null`, `isCreator` is `false`, `joined` is `true`.
+- `joined`, `isCreator` and `notifications` are about the user who receives it.
+- `notifications`: whether this user gets FCM notifications for it (see
+  [`setChannelNotifications`](#setchannelnotifications)); `false` when not joined.
+- `lastMessageAt` is `null` if the channel has no messages.
+
+### `listChannels`
+Sent as soon as the app is open and logged in, to fill the channel list.
+```json
+{"type": "listChannels", "requestId": "r4", "payload": {"lat": 28.6139, "lng": 77.2090}}
+```
+- `lat` / `lng`: the location the app logged in with on this connection.
+```json
+{"type": "listChannels.ok", "requestId": "r4", "payload": {
+  "zone": {"zoneId": "872a1072bffffff", "kind": "default", "zoneName": null},
+  "channels": [ {channel object: the default channel}, {channel object}, ... ]
+}}
+```
+- The default channel comes first, then the custom channels, newest first.
+- Errors: `OUT_OF_ZONE` (the coordinates are in another zone than this connection's), `BAD_REQUEST`.
+- Afterwards the list stays current through [`channelCreated`](#channelcreated-push) and
+  [`channelRemoved`](#channelremoved-push).
+
+### `createChannel`
+```json
+{"type": "createChannel", "requestId": "r5", "payload": {"name": "Cricket tonight"}}
+```
+```json
+{"type": "createChannel.ok", "requestId": "r5", "payload": {"channel": {channel object}}}
+```
+- Created in the user's zone; the creator is its first member, with notifications on.
+- Everyone else in the zone gets [`channelCreated`](#channelcreated-push).
+- Errors: `CHANNEL_NAME_INVALID`, `CHANNEL_NAME_TAKEN`, `CHANNEL_LIMIT_REACHED` (already creator of 2), `ZONE_FULL`
+  (256 custom channels), `USERNAME_REQUIRED`.
+
+### `joinChannel`
+```json
+{"type": "joinChannel", "requestId": "r6", "payload": {"channelId": "c1043"}}
+```
+```json
+{"type": "joinChannel.ok", "requestId": "r6", "payload": {"channel": {channel object}}}
+```
+- Joining a channel the user is already in succeeds and changes nothing. Notifications start on.
+- The channel's other members with the app open get [`memberJoined`](#memberjoined--memberleft-push).
+- Errors: `CHANNEL_NOT_FOUND` (unknown, expired or deleted), `OUT_OF_ZONE` (a channel of another zone),
+  `USERNAME_REQUIRED`.
+
+### `leaveChannel`
+```json
+{"type": "leaveChannel", "requestId": "r7", "payload": {"channelId": "c1043"}}
+```
+Reply: `leaveChannel.ok` with `{}`.
+- The other members with the app open get [`memberLeft`](#memberjoined--memberleft-push).
+- **If the creator leaves** (also when they change zone), the member who joined earliest after them becomes creator,
+  skipping members who are already creator of 2 channels, and gets [`creatorChanged`](#creatorchanged-push). If
+  nobody is left, the channel is deleted ([`channelRemoved`](#channelremoved-push), `"reason": "deleted"`).
+- Errors: `NOT_IN_CHANNEL`, `CANNOT_LEAVE_DEFAULT`, `CHANNEL_NOT_FOUND`.
+
+### `deleteChannel`
+Creator only.
+```json
+{"type": "deleteChannel", "requestId": "r8", "payload": {"channelId": "c1043"}}
+```
+Reply: `deleteChannel.ok` with `{}`. Everyone in the zone with the app open gets
+[`channelRemoved`](#channelremoved-push) with `"reason": "deleted"`.
+- Errors: `NOT_CREATOR`, `CANNOT_DELETE_DEFAULT`, `CHANNEL_NOT_FOUND`.
+
+### `channelMembers`
+Sent when the app opens a channel or its member list.
+```json
+{"type": "channelMembers", "requestId": "r9", "payload": {"channelId": "c1043"}}
+```
+```json
+{"type": "channelMembers.ok", "requestId": "r9", "payload": {
+  "channelId": "c1043",
+  "memberCount": 12,
+  "members": [
+    {"userId": "1234", "username": "chaiwala42", "isCreator": true, "joinedAt": 1769000000000},
+    {"userId": "88", "username": "asha_k", "isCreator": false, "joinedAt": 1769000100000}
+  ]
+}}
+```
+- Members in the order they joined.
+- **Default channel:** `members` is `null`: only the count is shared (a list of names would show strangers who is near
+  them; open-questions #8).
+- Errors: `NOT_IN_CHANNEL` (custom channels: members only), `CHANNEL_NOT_FOUND`.
+
+### `setChannelNotifications`
+The user's choice in settings, per channel (default channel included). Stored on the server, so it sends no FCM
+notifications for a channel that is off.
+```json
+{"type": "setChannelNotifications", "requestId": "r10", "payload": {"channelId": "c1043", "enabled": false}}
+```
+Reply: `setChannelNotifications.ok` with `{}`.
+- Errors: `NOT_IN_CHANNEL`, `CHANNEL_NOT_FOUND`.
+
+### Channel pushes
+Sent only over the WebSocket, to users whose app is open; never as FCM notifications.
+
+#### `channelCreated` (push)
+To everyone in the zone except the creator.
+```json
+{"type": "channelCreated", "payload": {"channel": {channel object}}}
+```
+
+#### `channelRemoved` (push)
+To everyone in the zone. The app removes it from the list; if the user was a member, its messages stay readable on the
+phone with "This channel was deleted" / "This channel expired", and sending is disabled.
+```json
+{"type": "channelRemoved", "payload": {"channelId": "c1043", "reason": "deleted"}}
+```
+- `reason`: `"deleted"` (by its creator, or the last member left) or `"expired"` (4 hours without messages).
+
+#### `creatorChanged` (push)
+To the new creator only, when the previous creator left.
+```json
+{"type": "creatorChanged", "payload": {"channelId": "c1043"}}
+```
+
+#### `memberJoined` / `memberLeft` (push)
+To the channel's other members, custom channels only.
+```json
+{"type": "memberJoined", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 13}}
+```
+```json
+{"type": "memberLeft", "payload": {"channelId": "c1043", "userId": "88", "username": "asha_k", "memberCount": 12}}
+```
+- "Left" means leaving the channel (`leaveChannel`, changing zone), never closing the app.
+
+## Messages
 
 ### `sendMessage`
 ```json
@@ -163,10 +339,12 @@ protocol v1. Any other `channelId` gets `NOT_IN_CHANNEL`. Real channels replace 
 - `messageId` and `timestamp` are assigned by the server; the app shows its own message with them so it sorts
   correctly and can be replied to. `recipients` (spec P1) is optional.
 - Text: 1–1000 characters after trimming spaces, else `BAD_REQUEST`.
-- Errors: `NOT_IN_CHANNEL`, `USERNAME_REQUIRED`; mute/block errors are defined with open-questions #14.
+- Only to a channel of the user's current zone that they are a member of (the default channel always).
+- Errors: `NOT_IN_CHANNEL` (not a member, or a custom channel of an old zone), `OUT_OF_ZONE` (the default channel of
+  another zone), `CHANNEL_NOT_FOUND`, `USERNAME_REQUIRED`; mute/block errors are defined with open-questions #14.
 
 ### `message` (push)
-Sent to every member of the channel, **including the sender**; the app matches the sender's copy to its own message
+Sent to every member of the channel whose app is open, **including the sender**; the app matches the sender's copy to its own message
 by `messageId` and doesn't show it twice. The sender's `sendMessage.ok` is always sent before that copy.
 ```json
 {"type": "message", "payload": {
@@ -181,9 +359,11 @@ by `messageId` and doesn't show it twice. The sender's `sendMessage.ok` is alway
 ```
 - `timestamp` is server time; the app sorts by it, never by the phone's clock.
 - No `distance` (zones replace the old distance radius).
-- **FCM push** to users who aren't connected: a data message with the same fields as strings (`type: "message"`,
-  `messageId`, `channelId`, `senderId`, `senderUsername`, `text`, `timestamp`, and `replyOf` only when set), plus a
-  separate notification (title = sender's username, body = text). The app drops duplicates by `messageId`.
+- **FCM push** to members who aren't connected and have [notifications](#setchannelnotifications) on for that
+  channel: a data message with the same fields as strings (`type: "message"`, `messageId`, `channelId`,
+  `channelName`, `senderId`, `senderUsername`, `text`, `timestamp`, and `replyOf` only when set), plus a separate
+  notification (title = `senderUsername · channelName`, or just the sender's username for the default channel;
+  body = text). `channelName` is empty for the default channel. The app drops duplicates by `messageId`.
 
 ### History (later priority)
 Planned, not built yet (open-questions #3): the server keeps the last 24 hours, up to 200 messages per channel, and the
@@ -198,11 +378,20 @@ when it is scheduled.
 | `ALREADY_AUTHENTICATED` | `userAuth` / `tokenAuth` on a connection that is already logged in |
 | `FIREBASE_TOKEN_INVALID` | `userAuth` with a Firebase ID token that fails verification |
 | `TOKEN_INVALID` | `tokenAuth` with an unknown, expired or revoked access token |
-| `USERNAME_REQUIRED` | `sendMessage` before a username is set |
+| `USERNAME_REQUIRED` | `sendMessage`, `createChannel` or `joinChannel` before a username is set |
 | `USERNAME_TAKEN` | `setUsername` with a name someone else has (ignoring case) |
 | `USERNAME_INVALID` | `setUsername` with a name that breaks the rules |
 | `USERNAME_ALREADY_SET` | `setUsername` when the user already has one |
-| `NOT_IN_CHANNEL` | `sendMessage` to a channel the user isn't a member of |
+| `NOT_IN_CHANNEL` | `sendMessage`, `leaveChannel`, `channelMembers` or `setChannelNotifications` on a channel the user isn't a member of |
+| `OUT_OF_ZONE` | A channel or coordinates of another zone than this connection's |
+| `CHANNEL_NOT_FOUND` | Unknown, expired or deleted `channelId` |
+| `CHANNEL_NAME_INVALID` | `createChannel` with a name that breaks the rules |
+| `CHANNEL_NAME_TAKEN` | `createChannel` with a name already used in the zone (ignoring case) |
+| `CHANNEL_LIMIT_REACHED` | `createChannel` when the user is already creator of 2 channels |
+| `ZONE_FULL` | `createChannel` when the zone has 256 custom channels |
+| `NOT_CREATOR` | `deleteChannel` by someone other than the creator |
+| `CANNOT_LEAVE_DEFAULT` | `leaveChannel` on the default channel |
+| `CANNOT_DELETE_DEFAULT` | `deleteChannel` on the default channel |
 | `INTERNAL` | Server-side failure; the app may retry |
 
-Feature codes are added with their features (examples: `OUT_OF_ZONE`, `NOT_CREATOR`, `CHANNEL_LIMIT`, `MUTED`).
+Feature codes are added with their features (example: `MUTED`, with blocking).
