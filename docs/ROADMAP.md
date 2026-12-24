@@ -112,7 +112,7 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
   `channelHistory`; `replyTo` copied into replies (also in FCM data); `REPLY_NOT_FOUND`
 - [x] **M8c (app)** Ask for messages newer than the newest one when a channel is opened or joined, and after a
   reconnect while it's open
-- [ ] Connection status indicator
+- [x] Connection status indicator (2026-12-24: banner on the list and chat; fresh connection when the network returns)
 - [ ] Instrumented UI tests for the main flows
 
 ## Release: republish on Google Play (status: todo)

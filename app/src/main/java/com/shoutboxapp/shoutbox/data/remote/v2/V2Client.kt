@@ -55,6 +55,9 @@ class V2Client(
 
     fun reconnectNow() = transport.reconnectNow()
 
+    /** See [com.shoutboxapp.shoutbox.data.remote.FrameTransport.restart]. */
+    fun restart() = transport.restart()
+
     /**
      * Sends [request] as [op] and waits for the reply. Never throws for network or server problems:
      * those come back as [V2Result.Failed].

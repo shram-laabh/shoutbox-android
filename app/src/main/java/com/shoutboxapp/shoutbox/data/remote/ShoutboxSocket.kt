@@ -61,11 +61,24 @@ class ShoutboxSocket(url: String) : FrameTransport {
         openIfNeeded()
     }
 
+    override fun restart(): Unit = synchronized(lock) {
+        if (!shouldBeConnected) return
+        reconnectJob?.cancel()
+        retryDelayMs = INITIAL_RETRY_MS
+        val old = client
+        client = null
+        _isConnected.value = false // so the login runs again on the new connection
+        old?.close() // its callbacks are ignored from now on (see createClient)
+        openIfNeeded()
+    }
+
     override fun disconnect(): Unit = synchronized(lock) {
         shouldBeConnected = false
         reconnectJob?.cancel()
-        client?.close()
+        val old = client
         client = null
+        _isConnected.value = false // the old client's onClose no longer counts (see createClient)
+        old?.close()
     }
 
     /** Sends [text]. Returns false if there is no open connection. */
@@ -101,20 +114,29 @@ class ShoutboxSocket(url: String) : FrameTransport {
         }
     }
 
-    private fun createClient() = object : WebSocketClient(uri) {
+    /** A new client. Once [restart] or [disconnect] replaced it, its open and close no longer count. */
+    private fun createClient(): WebSocketClient = object : WebSocketClient(uri) {
+        private fun isCurrent() = client === this
+
         override fun onOpen(handshakedata: ServerHandshake?) {
             Log.d(TAG, "Connected to $uri")
-            synchronized(lock) { retryDelayMs = INITIAL_RETRY_MS }
-            _isConnected.value = true
+            synchronized(lock) {
+                if (!isCurrent()) return
+                retryDelayMs = INITIAL_RETRY_MS
+                _isConnected.value = true
+            }
         }
 
         override fun onMessage(message: String?) {
-            message?.let { _incoming.tryEmit(it) }
+            if (isCurrent()) message?.let { _incoming.tryEmit(it) }
         }
 
         override fun onClose(code: Int, reason: String?, remote: Boolean) {
             Log.d(TAG, "Closed: code=$code reason=$reason")
-            _isConnected.value = false
+            synchronized(lock) {
+                if (!isCurrent()) return
+                _isConnected.value = false
+            }
             scheduleReconnect()
         }
 

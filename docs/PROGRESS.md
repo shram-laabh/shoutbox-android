@@ -5,6 +5,27 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): connection indicator
+Branch `m8-connection-indicator`.
+
+**Done**
+- `NetworkMonitor` is now an app-wide singleton following Android's default network (`isOnline`), instead of an
+  activity observer that showed a "Connecting back to Internet" toast.
+- `ConnectionStatus` (online / connecting / offline) = network + server login; no internet wins, because a WebSocket
+  still looks open for up to a minute after the network is gone. `SessionViewModel.connection` feeds a slim banner
+  under the top bar of the channel list and the chat ("No internet…" red, "Connecting…" amber, hidden when fine).
+  It replaces the "Connecting…" subtitles.
+- Bug found while testing: after airplane mode the old connection looked open, so nothing could be sent for about a
+  minute. Now, when the network comes back after being lost, the socket drops it and opens a fresh one
+  (`FrameTransport.restart`); callbacks of a replaced client are ignored. 131 unit tests pass.
+
+**Tested on emulator-5554 against production**
+- Airplane mode on → "No internet…" banner; off → "Connecting…" for about a second, then gone; a message sent at once
+  reached emulator-5556.
+
+**Next**
+- Instrumented UI tests for the main flows (rewrite the old `AppMainUiTest`).
+
 ## 2026-12-24 (late night): M5 replies
 Branch `m5-replies`.
 

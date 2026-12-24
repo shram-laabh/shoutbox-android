@@ -89,7 +89,10 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
   the manifest); the app doesn't build notifications. Its data (`channelId`, `channelName`, no `type`) comes back as
   the tap's intent extras.
-- `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
+- `NetworkMonitor` (`@Singleton`): `isOnline` StateFlow from Android's default network. `SessionViewModel` turns it
+  and `session.isReady` into `connection` (`data/ConnectionStatus`), shown by `screens/ConnectionBanner` on the list
+  and chat screens; network back after a loss → `SessionManager.restartConnection()` (`FrameTransport.restart`: a
+  fresh socket, since the old one may look open but be dead).
 - Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,
   `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`, `data/BlockRepositoryTest`, `data/ChannelAccessTest`,

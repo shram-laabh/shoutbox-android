@@ -79,7 +79,6 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var locationProvider: LocationProvider
 
-    private lateinit var networkMonitor: NetworkMonitor
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -103,16 +102,6 @@ class MainActivity : ComponentActivity() {
         // Started by tapping a notification (not again after a rotation: the channel is already open).
         if (savedInstanceState == null) openChannelFrom(intent)
 
-        networkMonitor = NetworkMonitor(this)
-        lifecycle.addObserver(networkMonitor)
-        networkMonitor.isConnected.observe(this) { isConnected ->
-            if (isConnected) {
-                sessionViewModel.onNetworkAvailable()
-            } else {
-                Toast.makeText(this, "Connecting back to Internet", Toast.LENGTH_SHORT).show()
-            }
-        }
-
         setContent {
             ShoutboxTheme {
                 Surface(
@@ -121,6 +110,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
+                    val connection by sessionViewModel.connection.collectAsStateWithLifecycle()
                     FollowSession(navController)
                     FollowNotificationTaps(navController)
                     NavHost(navController, startDestination = Routes.LAUNCH) {
@@ -129,6 +119,7 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.USERNAME) { UsernameScreen() }
                         composable(Routes.CHANNELS) {
                             ChannelListScreen(
+                                connection = connection,
                                 onOpenChannel = { navController.navigate(Routes.channel(it)) },
                                 onLogout = sessionViewModel::logout,
                                 onBlockedUsers = { navController.navigate(Routes.BLOCKED) },
@@ -148,7 +139,7 @@ class MainActivity : ComponentActivity() {
                                 },
                             ),
                         ) {
-                            ChatAppScreen(onBack = { navController.popBackStack() })
+                            ChatAppScreen(connection = connection, onBack = { navController.popBackStack() })
                         }
                     }
                 }
