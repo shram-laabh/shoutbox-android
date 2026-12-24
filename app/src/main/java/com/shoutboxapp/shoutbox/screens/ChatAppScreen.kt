@@ -1,7 +1,9 @@
 package com.shoutboxapp.shoutbox.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -68,6 +70,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoutboxapp.shoutbox.R
 import com.shoutboxapp.shoutbox.data.ChannelAccess
+import com.shoutboxapp.shoutbox.data.remote.v2.ChannelMember
 import com.shoutboxapp.shoutbox.screenstates.ChatMessage
 import com.shoutboxapp.shoutbox.screenstates.ChatState
 import com.shoutboxapp.shoutbox.screenstates.MembersState
@@ -88,6 +91,9 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
     val closed by viewModel.closed.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    val blockedIds by viewModel.blockedIds.collectAsStateWithLifecycle()
+    // Someone to block, once confirmed: from a message's long-press menu or the members list.
+    var blockTarget by remember { mutableStateOf<BlockTarget?>(null) }
 
     if (closed) LaunchedEffect(Unit) { onBack() }
 
@@ -249,7 +255,7 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
             ) {
                 // The key lets Compose keep each row in place when new messages arrive.
                 items(uiState.chatHistory, key = { it.messageId }) { msg ->
-                    MessageBox(msg)
+                    MessageBox(msg, onBlock = { blockTarget = BlockTarget(msg.senderId, msg.username) })
                 }
             }
         }
@@ -280,10 +286,30 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
         null -> Unit
     }
 
-    members?.let { MembersDialog(it, onDismiss = viewModel::hideMembers) }
+    members?.let {
+        MembersDialog(
+            it,
+            blockedIds = blockedIds,
+            onBlock = { member -> blockTarget = BlockTarget(member.userId, member.username) },
+            onUnblock = { member -> viewModel.unblock(member.userId) },
+            onDismiss = viewModel::hideMembers,
+        )
+    }
+
+    blockTarget?.let { target ->
+        ConfirmDialog(
+            title = stringResource(R.string.block_title, target.username),
+            body = stringResource(R.string.block_body),
+            confirmText = stringResource(R.string.block),
+            onConfirm = { blockTarget = null; viewModel.block(target.userId, target.username) },
+            onDismiss = { blockTarget = null },
+        )
+    }
 }
 
 private enum class Confirm { LEAVE, DELETE }
+
+private data class BlockTarget(val userId: String, val username: String)
 
 @Composable
 private fun ChannelMenu(
@@ -349,7 +375,13 @@ private fun ConfirmDialog(title: String, body: String, confirmText: String, onCo
 }
 
 @Composable
-private fun MembersDialog(state: MembersState, onDismiss: () -> Unit) {
+private fun MembersDialog(
+    state: MembersState,
+    blockedIds: Set<String>,
+    onBlock: (ChannelMember) -> Unit,
+    onUnblock: (ChannelMember) -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -365,12 +397,28 @@ private fun MembersDialog(state: MembersState, onDismiss: () -> Unit) {
                 state.members == null -> Text(stringResource(R.string.chat_members_default, state.count))
                 else -> LazyColumn(modifier = Modifier.testTag("MembersList")) {
                     items(state.members, key = { it.userId }) { member ->
+                        val isMe = member.userId == state.myUserId
+                        val isBlocked = member.userId in blockedIds
                         val tags = buildList {
-                            if (member.userId == state.myUserId) add(stringResource(R.string.chat_you, member.username))
-                            else add(member.username)
+                            if (isMe) add(stringResource(R.string.chat_you, member.username)) else add(member.username)
                             if (member.isCreator) add(stringResource(R.string.chat_members_creator))
+                            if (isBlocked) add(stringResource(R.string.chat_members_blocked))
                         }
-                        Text(tags.joinToString(" · "), modifier = Modifier.padding(vertical = 6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tags.joinToString(" · "), modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+                            if (!isMe) {
+                                TextButton(
+                                    onClick = { if (isBlocked) onUnblock(member) else onBlock(member) },
+                                    modifier = Modifier.testTag("MemberBlock-${member.username}"),
+                                ) {
+                                    Text(stringResource(if (isBlocked) R.string.blocked_unblock else R.string.block))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -389,14 +437,36 @@ private fun ChannelAccess.noticeRes(): Int? = when (this) {
     ChannelAccess.NOT_JOINED -> null // a Join button instead
 }
 
+/**
+ * One message. A long press on someone else's message opens a small menu with "Block"; [onBlock] then asks to
+ * confirm.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MessageBox(message: ChatMessage) {
+fun MessageBox(message: ChatMessage, onBlock: () -> Unit = {}) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val longPressLabel = stringResource(R.string.message_options)
     ElevatedCard(
         colors = CardDefaults.cardColors(containerColor = Color.Black),
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Black)
+            .then(
+                if (message.isMine) Modifier
+                else Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = { menuOpen = true },
+                    onLongClickLabel = longPressLabel,
+                ),
+            )
     ) {
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.block_user, message.username)) },
+                onClick = { menuOpen = false; onBlock() },
+                modifier = Modifier.testTag("MessageBlock"),
+            )
+        }
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -441,5 +511,5 @@ fun TimeDisplay(timestamp: Long) {
 @Preview(showBackground = true)
 @Composable
 fun MessageBoxPreview() {
-    MessageBox(ChatMessage("m1", "chaiwala42", "Hello from nearby!", System.currentTimeMillis(), isMine = false))
+    MessageBox(ChatMessage("m1", "77", "chaiwala42", "Hello from nearby!", System.currentTimeMillis(), isMine = false))
 }

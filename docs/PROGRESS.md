@@ -5,6 +5,35 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): M6a, personal block
+Branch `m6a-personal-block`.
+
+**Done**
+- Room v6: `blocked_users` (userId, username, blockedAt); migration 5→6. `MessageDao.latest` leaves out messages from
+  blocked users in the query itself, so a chat changes the moment someone is blocked or unblocked, and the 100 shown
+  are 100 visible ones.
+- `BlockRepository`: block (not myself), unblock, the list; cleared on logout.
+- Block from a long-press on someone's message or from the members list (custom channels show names; blocked
+  members are marked, with Unblock). A confirmation says they won't be told.
+- Channel list: "Log out" moved into a ⋮ menu next to "Blocked users". The Blocked users screen lists them with
+  Unblock and explains that the list is kept on this phone only.
+- 109 unit tests pass (`BlockRepositoryTest`); debug and release builds, androidTest compile.
+
+**Tested on production (emulator-5554, test_9999 blocking test_9991)**
+- Upgrade from v5 kept the messages. Long-press → "Block test_9991" → confirm → their messages vanish from Nearby and
+  from "M4g test"; a new message they sent after the block doesn't show. Members list: "test_9991 · blocked" with
+  Unblock. Blocked users → Unblock → the list is empty and all their messages, the new one too, are back.
+
+**Next**
+- M6b: specify mute, unmute, vote and remove in `api/wire-format.md`, then the backend; M6c the app.
+
+**Notes**
+- As decided, blocked users' messages still cause notifications (the server doesn't know about the block yet).
+- Gradle's JVM crashed once more (JDK 17.0.6 JIT); its crash log was deleted. The release APK from that run was
+  stale, so check its time before installing.
+
+---
+
 ## 2026-12-24 (night): blocking decided (open-questions 12–15, 19, 23)
 Branch `docs-blocking-decisions`, docs only.
 

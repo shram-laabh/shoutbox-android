@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.location.LocationProvider
+import com.shoutboxapp.shoutbox.screens.BlockedUsersScreen
 import com.shoutboxapp.shoutbox.screens.ChannelListScreen
 import com.shoutboxapp.shoutbox.screens.ChatAppScreen
 import com.shoutboxapp.shoutbox.screens.LaunchScreen
@@ -46,6 +47,9 @@ object Routes {
     const val USERNAME = "username"
     const val CHANNELS = "channels"
 
+    /** The personal block list; part of the channel list's screens, like an open channel. */
+    const val BLOCKED = "blocked"
+
     /** One channel's chat; the arguments are [ChatViewModel.CHANNEL_ID] and, optionally, [ChatViewModel.CHANNEL_NAME]. */
     const val CHANNEL = "channel/{${ChatViewModel.CHANNEL_ID}}?${ChatViewModel.CHANNEL_NAME}={${ChatViewModel.CHANNEL_NAME}}"
 
@@ -62,7 +66,7 @@ object Routes {
 
     /** Whether [route] is part of [target]'s screens (a channel's chat belongs to the channel list). */
     fun isWithin(route: String?, target: String): Boolean =
-        route == target || (target == CHANNELS && route == CHANNEL)
+        route == target || (target == CHANNELS && (route == CHANNEL || route == BLOCKED))
 }
 
 /** `@AndroidEntryPoint` lets Hilt supply the ViewModels and the injected fields below. */
@@ -127,7 +131,11 @@ class MainActivity : ComponentActivity() {
                             ChannelListScreen(
                                 onOpenChannel = { navController.navigate(Routes.channel(it)) },
                                 onLogout = sessionViewModel::logout,
+                                onBlockedUsers = { navController.navigate(Routes.BLOCKED) },
                             )
+                        }
+                        composable(Routes.BLOCKED) {
+                            BlockedUsersScreen(onBack = { navController.popBackStack() })
                         }
                         composable(
                             Routes.CHANNEL,

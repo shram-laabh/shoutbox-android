@@ -25,26 +25,28 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - Instrumented tests (needs emulator/device): `./gradlew connectedAndroidTest`
 - Emulator reaches the host machine's backend at `10.0.2.2:8080`.
 
-## Current architecture (after M4g, 2026-12-24: protocol v2 with zones and channels, channel screens)
+## Current architecture (after M6a, 2026-12-24: protocol v2 with zones and channels, channel screens)
 - `ShoutboxApp` (`@HiltAndroidApp`) → Hilt DI; injects `ChatRepository` so it saves incoming messages from app start;
   creates the "Messages" notification channel (`notifications/MessageNotifications`); starts/stops `SessionManager`
   with `ProcessLifecycleOwner`, so the connection is open only while the app is on screen (in the background the
   server sends FCM pushes instead).
-  Also injects `ChannelRepository`, for the same reason.
-  `di/DatabaseModule` provides `AppDatabase`, `MessageDao` and `ChannelDao`; `di/SocketModule` provides the one
-  `ShoutboxSocket` (`BuildConfig.WS_V2_URL`), `V2Client`, `ChatRepository` and `ChannelRepository`; `di/AuthModule` provides `SessionManager` and binds the
+  Also injects `ChannelRepository` and `BlockRepository`, for the same reason.
+  `di/DatabaseModule` provides `AppDatabase`, `MessageDao`, `ChannelDao` and `BlockedUserDao`; `di/SocketModule` provides the one
+  `ShoutboxSocket` (`BuildConfig.WS_V2_URL`), `V2Client`, `ChatRepository`, `ChannelRepository` and `BlockRepository`; `di/AuthModule` provides `SessionManager` and binds the
   auth interfaces; everything else uses `@Inject constructor`.
 - `MainActivity` (`@AndroidEntryPoint`) gets the activity-scoped `SessionViewModel` via `by viewModels()` (session
   state, network/resume, location refresh, logout). It asks for location permission once and hosts the NavHost
-  (`Routes`: `launch`, `login`, `username`, `channels`, `channel/{channelId}?channelName=…`). `FollowSession` navigates whenever the
+  (`Routes`: `launch`, `login`, `username`, `channels`, `channel/{channelId}?channelName=…`, `blocked`). `FollowSession` navigates whenever the
   session state changes (signed out → login, no username → username, else channels) and clears the back stack; an
   open channel counts as part of `channels`. A tapped notification starts (or, `singleTop`, re-enters) MainActivity
   with `channelId`/`channelName` extras → `SessionViewModel.openChannel` → `FollowNotificationTaps` opens that channel
   over the list once signed in; the name in the route is the title until the channel is stored. Test tags are exposed
   as resource ids (`testTagsAsResourceId`) for UI Automator. Each screen gets its own ViewModel with `hiltViewModel()`
   (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
-  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog),
-  `ChatAppScreen` (one channel; Join button, ⋮ menu: members, notifications, leave, delete; read-only notice from
+  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog; ⋮ → Blocked users, Log out),
+  `BlockedUsersScreen` (`BlockedUsersViewModel`; unblock),
+  `ChatAppScreen` (one channel; Join button, ⋮ menu: members (with Block/Unblock), notifications, leave, delete;
+  long-press someone's message → Block; read-only notice from
   `data/ChannelAccess` when sending isn't possible).
 - Data layer (`data/`):
   - `remote/ShoutboxSocket` (implements `remote/FrameTransport`): Java-WebSocket client for one URL, exponential
@@ -67,12 +69,14 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   - `ChannelRepository`: `listChannels` on every login (stored via `ChannelDao.replaceZone`), channel pushes keep the
     stored list current, create / join / leave / delete / members / notifications. Old zones and removed channels
     stay stored (read-only) so their messages stay readable; cleared on logout.
+  - `BlockRepository`: the personal block list (app-only, open-questions #12), stored in Room; `MessageDao.latest`
+    leaves blocked senders out in SQL, so the chat updates at once. Can't block yourself; cleared on logout.
   - `ChannelAccess.kt`: `channelAccess(channelId, channel, currentZone)` = can send, or why not.
   - `FcmTokenRepository`: the FCM token (`ensure()` retries with backoff and a per-attempt timeout via
     `data/Retry.kt`; `onNewToken` from `PushNotificationService`). `location/LocationRepository`: last known location.
-  - `local/AppDatabase`: one Room DB, file `notification_database`, v5: `messages` (`MessageEntity`, primary key
-    `messageId`), `zones` (`ZoneEntity`) and `channels` (`ChannelEntity`, `removed` set once deleted/expired/gone).
-    Migration 3→4 dropped the v1 tables; 4→5 added zones and channels and dropped the old "nearby" messages.
+  - `local/AppDatabase`: one Room DB, file `notification_database`, v6: `messages` (`MessageEntity`, primary key
+    `messageId`), `zones` (`ZoneEntity`) and `channels` (`ChannelEntity`, `removed` set once deleted/expired/gone), `blocked_users` (`BlockedUserEntity`).
+    Migration 3→4 dropped the v1 tables; 4→5 added zones and channels and dropped the old "nearby" messages; 5→6 added `blocked_users`.
 - `location/LocationProvider`: reads location (never requests permission).
 - `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
   out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
@@ -81,7 +85,7 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
 - `NetworkMonitor`: LiveData of connectivity, observed by MainActivity.
 - Tests (JVM): `data/RetryTest.kt` (uses kotlinx-coroutines-test virtual time), `data/remote/v2/` (`V2WireTest`: every
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,
-  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`, `data/ChannelAccessTest`,
+  `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`, `data/BlockRepositoryTest`, `data/ChannelAccessTest`,
   `viewmodels/ChannelListStateTest`. Shared fakes: `data/remote/FakeTransport`,
   `data/auth/FakeAuth.kt`. `AppMainUiTest` (instrumented) is old v1-era and needs rewriting.
 

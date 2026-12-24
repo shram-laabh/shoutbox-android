@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +65,7 @@ import java.util.Locale
 fun ChannelListScreen(
     onOpenChannel: (String) -> Unit,
     onLogout: () -> Unit,
+    onBlockedUsers: () -> Unit,
     viewModel: ChannelListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -76,7 +79,7 @@ fun ChannelListScreen(
         }
     }
 
-    ChannelListContent(state, onOpenChannel, onLogout, onNewChannel = viewModel::openCreate)
+    ChannelListContent(state, onOpenChannel, onLogout, onNewChannel = viewModel::openCreate, onBlockedUsers = onBlockedUsers)
 
     create?.let { dialog ->
         CreateChannelDialog(
@@ -139,8 +142,10 @@ fun ChannelListContent(
     onOpenChannel: (String) -> Unit,
     onLogout: () -> Unit,
     onNewChannel: () -> Unit = {},
+    onBlockedUsers: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.testTag("ChannelListScreen"),
         topBar = {
@@ -169,8 +174,24 @@ fun ChannelListContent(
                             )
                         }
                     }
-                    TextButton(onClick = { confirmLogout = true }, modifier = Modifier.testTag("LogoutButton")) {
-                        Text(stringResource(R.string.chat_logout), color = Color.White)
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("ListMenu")) {
+                        Icon(
+                            painterResource(R.drawable.ic_more_vert),
+                            contentDescription = stringResource(R.string.channels_menu),
+                            tint = Color.White,
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.blocked_title)) },
+                            onClick = { menuOpen = false; onBlockedUsers() },
+                            modifier = Modifier.testTag("MenuBlockedUsers"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_logout)) },
+                            onClick = { menuOpen = false; confirmLogout = true },
+                            modifier = Modifier.testTag("LogoutButton"),
+                        )
                     }
                 },
             )

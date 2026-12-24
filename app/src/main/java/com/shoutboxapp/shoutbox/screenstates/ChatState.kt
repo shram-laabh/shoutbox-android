@@ -7,6 +7,7 @@ import com.shoutboxapp.shoutbox.data.remote.v2.ChannelMember
 /** One message as the chat screen shows it. */
 data class ChatMessage(
     val messageId: String,
+    val senderId: String,
     val username: String,
     val text: String,
     /** Server time, epoch milliseconds. */

@@ -16,12 +16,20 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *
  * Version 5 (M4d, zones and channels) adds `zones` and `channels`. Messages of the old "nearby"
  * channel are dropped: they belong to no zone.
+ *
+ * Version 6 (M6a, personal block) adds `blocked_users`.
  */
-@Database(entities = [MessageEntity::class, ZoneEntity::class, ChannelEntity::class], version = 5, exportSchema = false)
+@Database(
+    entities = [MessageEntity::class, ZoneEntity::class, ChannelEntity::class, BlockedUserEntity::class],
+    version = 6,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
 
     abstract fun channelDao(): ChannelDao
+
+    abstract fun blockedUserDao(): BlockedUserDao
 
     companion object {
         const val FILE_NAME = "notification_database"
@@ -75,9 +83,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Must match what Room generates for BlockedUserEntity.
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `blocked_users` (`userId` TEXT NOT NULL, `username` TEXT NOT NULL, " +
+                        "`blockedAt` INTEGER NOT NULL, PRIMARY KEY(`userId`))",
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, FILE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }
