@@ -2,14 +2,20 @@ package com.shoutboxapp.shoutbox.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shoutboxapp.shoutbox.NetworkMonitor
+import com.shoutboxapp.shoutbox.data.ConnectionStatus
 import com.shoutboxapp.shoutbox.data.FcmTokenRepository
+import com.shoutboxapp.shoutbox.data.connectionStatus
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionState
 import com.shoutboxapp.shoutbox.location.LocationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -23,9 +29,33 @@ class SessionViewModel @Inject constructor(
     private val session: SessionManager,
     private val fcmTokens: FcmTokenRepository,
     private val locations: LocationRepository,
+    network: NetworkMonitor,
 ) : ViewModel() {
 
     val state: StateFlow<SessionState> = session.state
+
+    /** For the connection banner on the channel list and chat screens. */
+    val connection: StateFlow<ConnectionStatus> = combine(network.isOnline, session.isReady, ::connectionStatus)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ConnectionStatus.CONNECTING)
+
+    init {
+        // Back online after being offline: a fresh connection at once (the old one is probably dead but would only
+        // notice after the library's ping timeout, about a minute), instead of waiting for the next backoff step.
+        viewModelScope.launch {
+            var wasOffline = false
+            network.isOnline.collect { online ->
+                if (!online) {
+                    wasOffline = true
+                } else if (wasOffline) {
+                    wasOffline = false
+                    session.restartConnection()
+                    fcmTokens.ensure()
+                } else {
+                    onNetworkAvailable()
+                }
+            }
+        }
+    }
 
     private val _openChannel = MutableStateFlow<OpenChannel?>(null)
     /** A channel to open once the user is in (from a tapped notification); see [onChannelOpened]. */

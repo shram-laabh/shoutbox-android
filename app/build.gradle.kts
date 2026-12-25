@@ -37,7 +37,8 @@ android {
         versionCode = 9
         versionName = "1.8"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Starts the app with Hilt's test application, so instrumented tests can swap in fakes (app/src/androidTest).
+        testInstrumentationRunner = "com.shoutboxapp.shoutbox.HiltTestRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -100,6 +101,8 @@ dependencies {
     // Hilt (dependency injection); code generation runs through KSP like Room's
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")
+    androidTestImplementation("com.google.dagger:hilt-android-testing:2.61")
+    kspAndroidTest("com.google.dagger:hilt-compiler:2.61")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0") // hiltViewModel(); 1.3+ needs compileSdk 37
     implementation ("org.java-websocket:Java-WebSocket:1.5.2")

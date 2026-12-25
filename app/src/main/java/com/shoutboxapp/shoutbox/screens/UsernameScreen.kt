@@ -80,7 +80,7 @@ fun UsernameScreen(viewModel: UsernameViewModel = hiltViewModel()) {
             title = { Text(stringResource(R.string.username_confirm_title, state.username)) },
             text = { Text(stringResource(R.string.username_confirm_body)) },
             confirmButton = {
-                TextButton(onClick = viewModel::confirm) { Text(stringResource(R.string.username_confirm_yes)) }
+                TextButton(onClick = viewModel::confirm, modifier = Modifier.testTag("UsernameConfirmButton")) { Text(stringResource(R.string.username_confirm_yes)) }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelConfirm) { Text(stringResource(R.string.username_confirm_no)) }

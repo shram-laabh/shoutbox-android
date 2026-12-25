@@ -175,4 +175,8 @@
     <string name="reply_cancel">Stop replying</string>
     <string name="reply_quote_blocked">A message from someone you blocked</string>
     <string name="error_reply_not_found">Too old to reply to. Your text is kept.</string>
+
+    <!-- Connection banner -->
+    <string name="connection_offline">No internet. Messages will arrive when you\'re back online.</string>
+    <string name="connection_connecting">Connecting…</string>
 </resources>

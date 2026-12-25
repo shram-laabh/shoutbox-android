@@ -5,6 +5,50 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): instrumented tests
+Branch `m8-instrumented-tests` (on top of `m8-connection-indicator`, PR #78: merge that first).
+
+**Done**
+- Hilt test setup: `HiltTestRunner` (the app runs in `HiltTestApplication`), and `testing/TestModules.kt` replaces the
+  server (`FakeServer`: answers the v2 protocol in memory, records requests, sends pushes), the database (in-memory),
+  Firebase phone sign-in and the saved login (`TestSetup.storedSession`), and the location (fixed, in Delhi).
+- Production changes for it: a `location/LocationSource` interface (implemented by `LocationProvider`, bound in
+  `di/LocationModule`); the username confirm button got a test tag.
+- `AppFlowsTest`, 6 flows through the real MainActivity: new user signs in → username → channel list; history,
+  send and receive; reply (`replyOf` sent, quote shown); blocking hides messages; a mute replaces the message box;
+  creating a channel opens it. The old v1 `AppMainUiTest` is gone.
+- All 7 instrumented tests (with the template `ExampleInstrumentedTest`) pass on emulator-5556, twice in a row.
+  131 unit tests pass.
+
+**Notes**
+- The debug build has the same app ID as the release build but another signing key, so
+  `./gradlew connectedAndroidTest` needs the release app uninstalled from that device first (and Gradle uninstalls the
+  app afterwards). emulator-5556 was reinstalled with the release build and signed in again as test_9991.
+
+**Next**
+- M8 is done. Play release (owner: developer account, app ID check), open questions #16, #20, #21, #22.
+
+## 2026-12-24 (late night): connection indicator
+Branch `m8-connection-indicator`.
+
+**Done**
+- `NetworkMonitor` is now an app-wide singleton following Android's default network (`isOnline`), instead of an
+  activity observer that showed a "Connecting back to Internet" toast.
+- `ConnectionStatus` (online / connecting / offline) = network + server login; no internet wins, because a WebSocket
+  still looks open for up to a minute after the network is gone. `SessionViewModel.connection` feeds a slim banner
+  under the top bar of the channel list and the chat ("No internet…" red, "Connecting…" amber, hidden when fine).
+  It replaces the "Connecting…" subtitles.
+- Bug found while testing: after airplane mode the old connection looked open, so nothing could be sent for about a
+  minute. Now, when the network comes back after being lost, the socket drops it and opens a fresh one
+  (`FrameTransport.restart`); callbacks of a replaced client are ignored. 131 unit tests pass.
+
+**Tested on emulator-5554 against production**
+- Airplane mode on → "No internet…" banner; off → "Connecting…" for about a second, then gone; a message sent at once
+  reached emulator-5556.
+
+**Next**
+- Instrumented UI tests for the main flows (rewrite the old `AppMainUiTest`).
+
 ## 2026-12-24 (late night): M5 replies
 Branch `m5-replies`.
 

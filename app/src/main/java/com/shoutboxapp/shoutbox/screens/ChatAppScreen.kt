@@ -72,6 +72,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoutboxapp.shoutbox.R
 import com.shoutboxapp.shoutbox.data.ChannelAccess
+import com.shoutboxapp.shoutbox.data.ConnectionStatus
 import com.shoutboxapp.shoutbox.data.local.MessageEntity
 import com.shoutboxapp.shoutbox.data.remote.v2.ChannelMember
 import com.shoutboxapp.shoutbox.screenstates.ChatMessage
@@ -87,7 +88,11 @@ import java.util.Locale
 /** One channel's chat. Which channel is decided by the route (see [ChatViewModel.CHANNEL_ID]). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()) {
+fun ChatAppScreen(
+    onBack: () -> Unit,
+    connection: ConnectionStatus = ConnectionStatus.ONLINE,
+    viewModel: ChatViewModel = hiltViewModel(),
+) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -123,6 +128,7 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
     Scaffold(
         modifier = Modifier.testTag("ChatScreen"),
         topBar = {
+            Column {
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("BackButton")) {
@@ -144,7 +150,6 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                             overflow = TextOverflow.Ellipsis,
                         )
                         val subtitle = when {
-                            !uiState.isConnected -> stringResource(R.string.chat_connecting)
                             !uiState.canAct -> null // an earlier area's or removed channel: the count is out of date
                             uiState.memberCount != null ->
                                 pluralStringResource(R.plurals.channels_members, uiState.memberCount!!, uiState.memberCount!!)
@@ -182,6 +187,8 @@ fun ChatAppScreen(onBack: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                     }
                 },
             )
+            ConnectionBanner(connection)
+            }
         },
         bottomBar = {
             val notice = uiState.access.noticeRes()

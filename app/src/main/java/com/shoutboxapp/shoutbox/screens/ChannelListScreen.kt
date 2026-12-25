@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoutboxapp.shoutbox.R
+import com.shoutboxapp.shoutbox.data.ConnectionStatus
 import com.shoutboxapp.shoutbox.data.local.ChannelEntity
 import com.shoutboxapp.shoutbox.screenstates.ChannelListState
 import com.shoutboxapp.shoutbox.screenstates.ChannelRow
@@ -63,6 +64,7 @@ import java.util.Locale
 /** The home screen: the channels of the area the user is in, then earlier areas (read only). */
 @Composable
 fun ChannelListScreen(
+    connection: ConnectionStatus,
     onOpenChannel: (String) -> Unit,
     onLogout: () -> Unit,
     onBlockedUsers: () -> Unit,
@@ -79,7 +81,10 @@ fun ChannelListScreen(
         }
     }
 
-    ChannelListContent(state, onOpenChannel, onLogout, onNewChannel = viewModel::openCreate, onBlockedUsers = onBlockedUsers)
+    ChannelListContent(
+        state, onOpenChannel, onLogout, onNewChannel = viewModel::openCreate, onBlockedUsers = onBlockedUsers,
+        connection = connection,
+    )
 
     create?.let { dialog ->
         CreateChannelDialog(
@@ -143,25 +148,22 @@ fun ChannelListContent(
     onLogout: () -> Unit,
     onNewChannel: () -> Unit = {},
     onBlockedUsers: () -> Unit = {},
+    connection: ConnectionStatus = ConnectionStatus.ONLINE,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.testTag("ChannelListScreen"),
         topBar = {
+            Column {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            state.zoneName ?: stringResource(R.string.chat_title),
-                            color = Color.Green,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!state.isConnected) {
-                            Text(stringResource(R.string.chat_connecting), color = Color.LightGray, fontSize = 14.sp)
-                        }
-                    }
+                    Text(
+                        state.zoneName ?: stringResource(R.string.chat_title),
+                        color = Color.Green,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(Color.Black),
                 actions = {
@@ -195,6 +197,8 @@ fun ChannelListContent(
                     }
                 },
             )
+            ConnectionBanner(connection)
+            }
         },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
