@@ -9,6 +9,7 @@ single module `:app`, package `com.shoutboxapp.shoutbox`. Backend is a separate 
 2. Read the newest entry in `docs/PROGRESS.md` (where we left off).
 3. Backend contract: `docs/api/backend-spec.md`; exact JSON messages: `docs/api/wire-format.md`; unresolved gaps: `docs/api/open-questions.md`;
    backend bugs found from the app side: `docs/api/backend-bugs.md` (add new ones there, not in app docs).
+   Scaling ideas for later (not planned): `docs/SCALING.md`.
 
 ## End of every session
 - Tick finished items in `docs/ROADMAP.md` and update milestone status.
