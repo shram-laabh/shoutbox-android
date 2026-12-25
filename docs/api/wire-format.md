@@ -112,6 +112,28 @@ Reply: `updateFcmToken.ok` with `{}`.
 Server revokes this connection's access token, replies `logout.ok` with `{}`, then closes the connection. The app also
 deletes its stored token and signs out of Firebase.
 
+### `deleteAccount`
+Deletes the user's account for good (Google Play requires it; open-questions #24). The app asks "Delete your account?"
+first.
+```json
+{"type": "deleteAccount", "requestId": "r10", "payload": {}}
+```
+Server, in this order:
+1. Takes the user out of every custom channel, as [`leaveChannel`](#leavechannel) does: the other members get
+   `memberLeft` with `"reason": "left"`, a creator is replaced, a channel whose last member leaves is deleted.
+2. Deletes the user's messages from the [history](#history). Replies to them keep their `replyOf`, but lose their
+   `replyTo` quote (`null` from then on).
+3. Deletes the account: phone number, username (free for others from then on), location, FCM token, access tokens,
+   mutes, removals and votes. Also deletes the user from Firebase Authentication.
+4. Replies `deleteAccount.ok` with `{}`, then closes the connection.
+
+[Reports](#reports) filed by or about the user are kept (90 days) for abuse handling. Messages already delivered stay
+on the other phones. The phone number can sign up again later, as a new account. The app then clears its data and
+signs out of Firebase, as after `logout`. Errors: only `INTERNAL`.
+
+Without the app, a user can ask for deletion at `https://shoutboxapp.com/delete-account`. The operator confirms it's
+their number and deletes it the same way (backend admin command).
+
 ### Login rules
 - **Access token:** opaque random string (not a JWT), looked up on each `tokenAuth`. Valid **30 days**; every
   successful `tokenAuth` moves the expiry to now + 30 days. Revoking it (logout, ban) also closes that user's open
@@ -536,6 +558,33 @@ newer than the newest one it has:
 - Errors: `NOT_IN_CHANNEL` (not a member, removed, or a custom channel of an old zone), `OUT_OF_ZONE` (the default
   channel of another zone), `CHANNEL_NOT_FOUND`.
 
+## Reports
+Google Play requires a way to report offensive messages and users (open-questions #25). Reports go to the operator,
+who reviews them with a backend admin command; users never see them.
+
+### `report`
+```json
+{"type": "report", "requestId": "r40", "payload": {
+  "userId": "88", "messageId": "m990", "reason": "harassment", "details": "keeps insulting people"}}
+```
+- `userId`: who is reported. `messageId`: the message reported, or `null` to report the user.
+- `reason`: one of `spam`, `harassment`, `hate`, `sexual`, `violence`, `other`.
+- `details`: optional free text, at most 500 characters (`null` or omitted for none).
+- Reply: `report.ok` with `{}`.
+- The server stores the reporter, the reported user's id and username, and, if it still keeps the message, its
+  channel, text and time (so the operator sees what was said, not what the reporter claims). A message the server no
+  longer keeps is reported without its text. Reporting the same message or user again replaces the earlier report.
+- At most **20 reports per user per 24 hours**. Reports are deleted after 90 days.
+- The app offers to block the reported user afterwards (blocking stays app-only, open-questions #12).
+- Errors: `USER_NOT_FOUND` (unknown `userId`), `CANNOT_TARGET_SELF`, `REPORT_LIMIT_REACHED`, `BAD_REQUEST` (unknown
+  reason, details too long).
+
+## Web pages
+Served by the backend over HTTPS, outside the protocol: `https://shoutboxapp.com/privacy` (privacy policy),
+`/terms` (terms of use: no harassment, hate, sexual content, threats, spam or illegal content; the operator may
+remove content and accounts) and `/delete-account` (explains in-app deletion; a form to ask for deletion without the
+app). The app links to the first two from the login screen and its menu.
+
 ## Error codes
 | Code | When |
 |---|---|
@@ -563,8 +612,10 @@ newer than the newest one it has:
 | `DEFAULT_CHANNEL_ONLY` | `voteMute` on a custom channel |
 | `USER_NOT_IN_CHANNEL` | `muteMember`, `unmuteMember` or `removeMember` on someone who isn't a member |
 | `USER_NOT_IN_ZONE` | `voteMute` against someone who isn't in the zone now |
-| `CANNOT_TARGET_SELF` | Muting, voting against or removing yourself |
+| `CANNOT_TARGET_SELF` | Muting, voting against, removing or reporting yourself |
 | `REMOVED_FROM_CHANNEL` | `joinChannel` on a channel whose creator removed this user |
+| `USER_NOT_FOUND` | `report` with an unknown `userId` |
+| `REPORT_LIMIT_REACHED` | `report` when the user already sent 20 reports in the last 24 hours |
 | `REPLY_NOT_FOUND` | `sendMessage` with a `replyOf` the server doesn't keep in that channel (too old, another channel, unknown) |
 | `INTERNAL` | Server-side failure; the app may retry |
 
