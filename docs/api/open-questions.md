@@ -182,7 +182,9 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 
 ## Lower priority
 
-16. **OPEN: Push notifications (FCM).** Which events trigger a push: every message in joined channels, only the default channel, only replies to me? What is the data payload shape?
+16. **DECIDED (2026-12-24, built in M7): Push notifications (FCM).** Every message in a channel the user is a member
+    of and has notifications on for (default channel included, switchable), only while the app is closed. Payload:
+    [wire-format.md](wire-format.md#message-push) (FCM push).
 17. **DECIDED (2026-12-22): Usernames are unique and permanent.** Chosen once, after the first login
     (`username` is `null` in the login reply until then); cannot be changed. Uniqueness ignores case ("Chaiwala" and
     "chaiwala" clash). 4–20 characters: letters, digits, `_`. The app warns "This can't be changed later" before
@@ -209,3 +211,18 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
       with the same `clientMessageId`, replace it with the server's `messageId`/`timestamp` when the reply arrives.
     - To decide: accept as proposed? How long does the server remember ids? Push the field to the sender only, or
       not at all?
+
+## Google Play requirements (2026-12-25)
+
+24. **DECIDED (2026-12-25): Account deletion.** Play requires it in the app and on the web. `deleteAccount` deletes
+    the account, its channel memberships (as leaving), its kept messages and its Firebase user; the username becomes
+    free; reports are kept 90 days. On the web, `shoutboxapp.com/delete-account` takes a request (phone number and
+    username); the operator confirms it is really that person (e.g. by SMS or a call) before deleting, since anyone
+    could type someone else's number. Details: [wire-format.md](wire-format.md#deleteaccount).
+25. **DECIDED (2026-12-25): Reporting.** Play requires reporting of offensive messages and users in apps with user
+    content. `report` (a message or a user, a reason, optional details) is stored for the operator, who reviews reports
+    with an admin command on the server; at most 20 per user per day; kept 90 days. Details:
+    [wire-format.md](wire-format.md#reports).
+26. **DECIDED (2026-12-25): Terms of use.** Shown at `shoutboxapp.com/terms`. The login screen says "By continuing
+    you agree to the Terms and Privacy Policy" with links (acceptance by continuing, not stored on the server). Minimum
+    age 18. Developer name "Shoutbox", contact `shoutboxsocial@gmail.com`.
