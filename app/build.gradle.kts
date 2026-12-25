@@ -28,12 +28,12 @@ android {
         }
     }
     namespace = "com.shoutboxapp.shoutbox"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.shoutboxapp.shoutbox"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 9
         versionName = "1.8"
 

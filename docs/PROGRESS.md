@@ -5,6 +5,22 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: target API 36
+Branch `release-target-api-36`.
+
+**Done**
+- `compileSdk` and `targetSdk` 35 → 36 (Play requires API 36 for new apps from 2026-08-31). Gradle installed SDK
+  platform 36 by itself. No code needed changing (no back-press overrides, fixed orientations or edge-to-edge
+  opt-outs). 131 unit tests pass; the release APK (`targetSdkVersion 36`) and the signed upload bundle
+  (`./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`) build; installed over the old
+  release on emulator-5554 and the channel list loads.
+- The owner created a new **personal** Play developer account (verification pending), so the 12-testers / 14-days
+  closed test applies.
+- Android Studio 2026.2.3 Patch 1 (Rabbit 3) downloaded for the owner (checksum verified); installed version was 2022.3.
+
+**Next**
+- Test on an API 36 emulator; privacy policy draft; Play Console forms; first upload to a closed test track.
+
 ## 2026-12-24 (late night): instrumented tests
 Branch `m8-instrumented-tests` (on top of `m8-connection-indicator`, PR #78: merge that first).
 
