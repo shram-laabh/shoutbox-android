@@ -5,6 +5,31 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: monitoring (Grafana Cloud)
+**Done**
+- Backend PR #79 (deployed): app metrics (`wsv2/metrics.go`), moved off the public port to 2112 (Docker network only),
+  `/healthz`, the Grafana Alloy agent in docker-compose, the dashboard and 13 alert rules as files in `monitoring/`.
+  Tried locally before merging (agent, app and a stand-in Prometheus; the down alerts fired when they should).
+- Owner: Grafana Cloud free account, the three secrets, the email contact point (the address must be a member of
+  the Grafana organization, so it was invited first), the default notification policy, the alert rules and the
+  dashboard imported. The dashboard shows production data (2 accounts, 0 custom channels).
+- Checked on production: `/metrics` answers 404, `/healthz` "ok", port 2112 not reachable from outside.
+
+**Next:** optional outside check (Synthetics); the rest of ROADMAP "Backend: security and capacity".
+
+## 2026-12-25: backend review, message log
+**Done**
+- Went through the backend's architecture and its bottlenecks with the owner.
+- Backend PR #78 (deployed): messages are kept in memory (history, replies and reports read that copy) and written
+  to SQLite in batches every 200 ms or 100 messages, by a separate goroutine. The server shuts down cleanly on a
+  deploy, writing what's waiting. SQLite uses `synchronous=NORMAL`. On a Mac: ~10k → ~62–71k messages a second.
+- Checked on production after the deploy: a fresh install as test_9991 got Thursday's message (loaded from the
+  database at startup) and the one just sent.
+- The other problems are in ROADMAP "Backend: security and capacity". Two were checked from outside: `/metrics` is
+  public, and port 8080 answers without TLS.
+
+**Next:** that list, starting with the small PR (`/metrics`, port 8080, encode once), then the send limit.
+
 ## 2026-12-25: everything that remains, written down
 **Done:** ROADMAP now lists all that's left. "Release" has the launch steps in order (verification, a new upload
 key, the report check on the server, first upload and the app ID check, the Firebase signing key, the Console
