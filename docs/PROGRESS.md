@@ -5,6 +5,21 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: send limit, port 8080
+**Done**
+- Send limit: contract (wire-format `sendMessage`, `RATE_LIMITED` with `details.retryAfter`; open-questions #27),
+  backend branch `send-limit.main` (`wsv2/sendlimit.go`: 5 at once, then 1 a second per user, kept across reconnects;
+  only messages that would otherwise go count; tests; alert ShoutboxFlooding), app (error code + message; the
+  failed text already stays in the box). 137 unit tests pass.
+- Backend branch `close-port-8080.main`: port 8080 published on the server's loopback only, so it no longer answers
+  from the internet; Caddy and the deploy's health check keep working.
+
+**Next:** merge both backend PRs, then check on production: `http://shoutboxapp.com:8080` no longer answers, 6 quick
+sends give "sending too fast" on the 6th. Re-import `alerts.yml` in Grafana (14 rules). Then tick port 8080 here.
+
+**Notes:** Play's 12-tester rule applies to personal developer accounts; an organization account needs a D-U-N-S
+number and a verified website, and the change can't be undone. Starting the closed test now is the safer path.
+
 ## 2026-12-25: monitoring (Grafana Cloud)
 **Done**
 - Backend PR #79 (deployed): app metrics (`wsv2/metrics.go`), moved off the public port to 2112 (Docker network only),

@@ -161,9 +161,9 @@ From a review of the backend's architecture and bottlenecks (backend `ARCHITECTU
 very small ones (port 8080, encode once) as one PR, then the send limit, then capacity.
 
 **Security and safety, before launch**
-- [ ] **Send limit:** nothing stops one user or a script from flooding a zone (each message → every member, plus 2
-  FCM pushes per closed app). About 1 message a second per user with short bursts; a new error code the app shows.
-  Contract → backend → app
+- [x] **Send limit** (2026-12-25, open-questions #27): a burst of 5 messages, then 1 a second per user over all
+  channels; beyond it `RATE_LIMITED` ("You're sending messages too fast…", the text stays). Backend PR `send-limit.main`
+  (also adds the alert ShoutboxFlooding: import it into Grafana again)
 - [x] **`/metrics` is public**: fixed 2026-12-25 (backend PR #79). Metrics are on port 2112 inside the Docker network
   only; `https://shoutboxapp.com/metrics` now answers 404, `/healthz` answers "ok"
 - [ ] **Port 8080 is open to the internet without TLS** (`http://shoutboxapp.com:8080` answers, checked 2026-12-25),
