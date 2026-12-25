@@ -5,6 +5,26 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: privacy policy draft
+Branch `release-privacy-policy`.
+
+**Done**
+- `docs/legal/privacy-policy.md`: written from what the app and backend store (phone, username, last login location,
+  24 h message history, channels and moderation, FCM token incl. message text in pushes, encrypted session; block
+  list and messages only on the phone). Bracketed placeholders for the owner: name, contact email, hosting, deletion
+  path, minimum age.
+- Manifest: removed `ACCESS_BACKGROUND_LOCATION` (never used; Play reviews apps that ask for it and would likely
+  reject this one), `RECEIVE_BOOT_COMPLETED`, `ACCESS_WIFI_STATE`, `WAKE_LOCK` (v1 leftovers; FCM adds wake lock itself).
+
+**Found**
+- Play requires **account deletion** (in the app and via a web page) for apps that create accounts. Shoutbox has none
+  yet: added to the roadmap.
+- The server keeps the precise location of the last login with the account; only the zone is needed. Worth reducing
+  (store the zone, or round the coordinates) before release; the policy describes the current behaviour.
+
+**Next**
+- Owner fills in the placeholders; account deletion (backend, app, web page); host the policy.
+
 ## 2026-12-25: target API 36
 Branch `release-target-api-36`.
 
@@ -14,12 +34,18 @@ Branch `release-target-api-36`.
   opt-outs). 131 unit tests pass; the release APK (`targetSdkVersion 36`) and the signed upload bundle
   (`./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`) build; installed over the old
   release on emulator-5554 and the channel list loads.
+- On a new Android 16 emulator (`Pixel_7_Pro`, emulator-5558): all 7 instrumented tests pass; the release app signs
+  in against production (test_9991), loads history and sends a message; layout fine.
 - The owner created a new **personal** Play developer account (verification pending), so the 12-testers / 14-days
   closed test applies.
-- Android Studio 2026.2.3 Patch 1 (Rabbit 3) downloaded for the owner (checksum verified); installed version was 2022.3.
+- Android Studio updated from 2022.3 to 2026.2.3 Patch 1 (Rabbit 3). The Mac is an **Apple M1**: the shell runs under
+  Rosetta and reports x86_64 (`uname -m`), so check `sysctl -n machdep.cpu.brand_string` before picking downloads;
+  start the emulator with `arch -arm64`. Unused system images (API 31/33/34, 35 google_apis) were deleted to free
+  disk space (the emulator needs 12 GB free). After replacing Android Studio, run `./gradlew --stop`: an old Gradle
+  daemon still points at the removed Java and AAPT2 fails to start.
 
 **Next**
-- Test on an API 36 emulator; privacy policy draft; Play Console forms; first upload to a closed test track.
+- Privacy policy draft; Play Console forms; first upload to a closed test track.
 
 ## 2026-12-24 (late night): instrumented tests
 Branch `m8-instrumented-tests` (on top of `m8-connection-indicator`, PR #78: merge that first).

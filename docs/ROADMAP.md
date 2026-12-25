@@ -31,7 +31,7 @@ Make the existing app a safe base before adding features. No backend dependency.
   Done: AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 (Hilt doesn't read Kotlin 2.5 yet), KSP 2.3.16, Hilt 2.61 on KSP (kapt
   removed), Room 2.8.5, kotlinx-serialization 1.13.0, coroutines 1.11.0. Compose BOM, AndroidX, Firebase BOM and
   targetSdk unchanged (separate update).
-- [ ] **Owner action:** update Android Studio to the current version (2022.3 can't sync AGP 9).
+- [x] **Owner action:** update Android Studio to the current version (2026-12-25: 2026.2.3 Patch 1, Apple-silicon build).
 
 ## M2: Backend API v2 client (status: done 2026-12-23; `data/remote/v2/`, not used by the app until M3)
 - [x] Kotlin data classes for every request, response and push (from the agreed wire format)
@@ -119,11 +119,16 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 The old Play developer account was **closed for inactivity on 2026-06-21** (it can't be reopened); Shoutbox is not on Play.
 - [x] **Owner action:** create a new Play developer account (2026-12-25: personal account; identity verification pending)
 - [x] Target Android 16 (API 36), required for new apps and updates from 2026-08-31 (2026-12-25)
-- [ ] Privacy policy (public URL), Data safety, content rating, target audience in Play Console
+- [x] Privacy policy draft (2026-12-25: `docs/legal/privacy-policy.md`; owner fills in the bracketed parts) and
+  unused permissions removed (background location, boot, Wi-Fi state, wake lock)
+- [ ] **Account deletion** (Play requires it for apps with accounts): backend `deleteAccount` + in-app "Delete
+  account" + a public web page to request deletion
+- [ ] Host the privacy policy and the deletion page at public URLs (e.g. `shoutboxapp.com/privacy`)
+- [ ] Play Console: Data safety, content rating, target audience, ads
 - [ ] Check whether the app ID `com.shoutboxapp.shoutbox` can be reused; if not, change `applicationId`, register the new
   ID as an Android app in Firebase, and replace `app/google-services.json`
 - [ ] Run the closed test Google requires for new personal accounts: at least 12 testers opted in for 14 days in a
   row, then apply for production access
-- [ ] Test on an Android 16 (API 36) emulator: the current emulators are API 35
+- [x] Test on an Android 16 (API 36) emulator (2026-12-25: `Pixel_7_Pro` AVD; instrumented tests and the release app)
 - [ ] Add the new account's **App signing key** SHA-1/SHA-256 (Play Console → App signing) to Firebase, or phone login
   fails for Play installs
