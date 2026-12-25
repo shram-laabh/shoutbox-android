@@ -5,6 +5,14 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: everything that remains, written down
+**Done:** ROADMAP now lists all that's left. "Release" has the launch steps in order (verification, a new upload
+key, the report check on the server, first upload and the app ID check, the Firebase signing key, the Console
+forms, the closed test). A new "Running the service" section has the daily reports and the 7-day deletion promise.
+A new "Later" section has the work that isn't needed for launch.
+
+**Next:** a new upload key, then the first upload once the account is verified.
+
 ## 2026-12-25: Google Play requirements (account deletion, reporting, terms)
 Branches: `play-contract` (docs), backend `play-requirements.main`, app `play-app-requirements` (on top of
 `play-contract`).

@@ -119,7 +119,7 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 The old Play developer account was **closed for inactivity on 2026-06-21** (it can't be reopened); Shoutbox is not on Play.
 - [x] **Owner action:** create a new Play developer account (2026-12-25: personal account; identity verification pending)
 - [x] Target Android 16 (API 36), required for new apps and updates from 2026-08-31 (2026-12-25)
-- [x] Privacy policy draft (2026-12-25: `docs/legal/privacy-policy.md`; owner fills in the bracketed parts) and
+- [x] Privacy policy (2026-12-25: `docs/legal/privacy-policy.md`, published at `shoutboxapp.com/privacy`) and
   unused permissions removed (background location, boot, Wi-Fi state, wake lock)
 - [x] **Account deletion** (Play requires it for apps with accounts; 2026-12-25): backend `deleteAccount`, in-app
   "Delete account" (channel list ⋮), and `shoutboxapp.com/delete-account` (requests the operator confirms)
@@ -128,11 +128,41 @@ The old Play developer account was **closed for inactivity on 2026-06-21** (it c
 - [x] **Terms of use** and the policy as public pages (2026-12-25): `shoutboxapp.com/privacy`, `/terms`, `/delete-account`
   served by the backend; the login screen links them ("by continuing you agree"); the ⋮ menu links them too
 - [x] After deploy: checked the pages and in-app deletion and reporting against production (2026-12-25)
-- [ ] Play Console: Data safety, content rating, target audience, ads
-- [ ] Check whether the app ID `com.shoutboxapp.shoutbox` can be reused; if not, change `applicationId`, register the new
-  ID as an Android app in Firebase, and replace `app/google-services.json`
-- [ ] Run the closed test Google requires for new personal accounts: at least 12 testers opted in for 14 days in a
-  row, then apply for production access
 - [x] Test on an Android 16 (API 36) emulator (2026-12-25: `Pixel_7_Pro` AVD; instrumented tests and the release app)
+
+**What's left, in order** (noted 2026-12-25):
+- [ ] **Owner action:** wait for the developer account's identity verification
+- [ ] New upload key: make a fresh keystore for the new app (the old key's passwords are in git history, see M1),
+  keep its passwords outside the repo, and point `local.properties` at it
+- [ ] Check the report sent on 2026-12-25 shows in `shoutbox-bin admin reports` (needs the server shell)
+- [ ] Create the app in Play Console and upload the signed AAB (`./gradlew bundleRelease`) to a closed test
+- [ ] Check whether the app ID `com.shoutboxapp.shoutbox` can be reused (the first upload tells: an ID the closed account
+  ever used stays reserved); if not, change `applicationId` (e.g. `com.shoutboxapp.android`), register the new ID as an
+  Android app in Firebase, and replace `app/google-services.json`
 - [ ] Add the new account's **App signing key** SHA-1/SHA-256 (Play Console → App signing) to Firebase, or phone login
   fails for Play installs
+- [ ] Play Console: privacy policy URL `https://shoutboxapp.com/privacy`, account deletion URL
+  `https://shoutboxapp.com/delete-account`, Data safety (answers follow `docs/legal/privacy-policy.md`), content
+  rating, target audience 18+, ads: none
+- [ ] Run the closed test Google requires for new personal accounts: at least 12 testers opted in for 14 days in a
+  row, then apply for production access
+- [ ] Production release
+
+## Running the service (owner, from launch on)
+Promises made on the public pages; commands in the backend README, "Operator commands".
+- Check reports every day (`admin reports`): the terms say we aim to act within 24 hours.
+- Handle web deletion requests within 7 days (`admin deletion-requests`): confirm the number is the person's own
+  (an SMS or a call to it) before `admin delete-account <number> <request>`.
+- If what the app collects changes: update the privacy page (backend `web/pages/privacy.html`),
+  `docs/legal/privacy-policy.md` and the Play Data safety form together.
+
+## Later (not needed for launch)
+- [ ] Backend: store location less precisely (round the stored coordinates; only the zone is needed after login)
+- [ ] Backend: remove the old v1 server (`/ws`, `clientmgmt` and its tests; the app no longer uses it). Update CI,
+  whose `go test ./...` runs the v1 tests against a running server
+- [ ] `clientMessageId`, so a retried send isn't stored twice (open-questions #20)
+- [ ] Indoor GPS and small defined zones (open-questions #21)
+- [ ] Place names for default zones, "Connaught Place" instead of "Nearby" (open-questions #22; check the cost)
+- [ ] `channel_vector` holds two different times in one field (open-questions #19, backend)
+- [ ] Report dialog: its reason rows, note field and "Also block" row don't show their test tags to UI Automator
+  (Compose tests see them); only matters for scripted checks on a device
