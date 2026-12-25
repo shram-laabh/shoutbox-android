@@ -5,6 +5,19 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: backend review, message log
+**Done**
+- Went through the backend's architecture and its bottlenecks with the owner.
+- Backend PR #78 (deployed): messages are kept in memory (history, replies and reports read that copy) and written
+  to SQLite in batches every 200 ms or 100 messages, by a separate goroutine. The server shuts down cleanly on a
+  deploy, writing what's waiting. SQLite uses `synchronous=NORMAL`. On a Mac: ~10k → ~62–71k messages a second.
+- Checked on production after the deploy: a fresh install as test_9991 got Thursday's message (loaded from the
+  database at startup) and the one just sent.
+- The other problems are in ROADMAP "Backend: security and capacity". Two were checked from outside: `/metrics` is
+  public, and port 8080 answers without TLS.
+
+**Next:** that list, starting with the small PR (`/metrics`, port 8080, encode once), then the send limit.
+
 ## 2026-12-25: everything that remains, written down
 **Done:** ROADMAP now lists all that's left. "Release" has the launch steps in order (verification, a new upload
 key, the report check on the server, first upload and the app ID check, the Firebase signing key, the Console

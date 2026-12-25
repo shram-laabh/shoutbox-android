@@ -156,10 +156,39 @@ Promises made on the public pages; commands in the backend README, "Operator com
 - If what the app collects changes: update the privacy page (backend `web/pages/privacy.html`),
   `docs/legal/privacy-policy.md` and the Play Data safety form together.
 
+## Backend: security and capacity (reviewed 2026-12-25)
+From a review of the backend's architecture and bottlenecks (backend `ARCHITECTURE.md`). Suggested order: the three
+very small ones as one PR, then the send limit, then capacity.
+
+**Security and safety, before launch**
+- [ ] **Send limit:** nothing stops one user or a script from flooding a zone (each message → every member, plus 2
+  FCM pushes per closed app). About 1 message a second per user with short bursts; a new error code the app shows.
+  Contract → backend → app
+- [ ] **`/metrics` is public** (`https://shoutboxapp.com/metrics` answers 200, checked 2026-12-25): serve it on the
+  loopback admin port only
+- [ ] **Port 8080 is open to the internet without TLS** (`http://shoutboxapp.com:8080` answers, checked 2026-12-25),
+  bypassing Caddy. It was kept for old builds using `ws://<ip>:8080`; none are installed now. Stop publishing it in
+  `docker-compose.prod.yml` and make the deploy's health check go through Caddy
+- [ ] **Remove the old v1 server** (`/ws` still answers): `clientmgmt`, `notificationdb`, the v1 tests, and CI's
+  "run the application in the background" step, whose `go test ./...` runs those tests against a running server
+- [ ] **Owner: backups.** None found in the repo. Check on the server; copy `sqlite-data/` somewhere else daily
+  (accounts, channels and reports are only there)
+
+**Capacity, before real growth**
+- [ ] **Push fan-out:** every message sends 2 FCM pushes to every closed app in the zone or channel. Group them (at
+  most one notification per channel every so often, "5 new messages in Cricket"); needs the owner's choice of how
+  it looks and behaves
+- [ ] **"Nearby" walks every user** for every message (`channelUsers`, offline and long-gone ones too): keep a list
+  of users per zone
+- [ ] **The same message is encoded to JSON once per recipient** (`deliver` → `enqueue`): encode once, send the same
+  bytes
+- [ ] **Reconnect rush after each deploy:** every app reconnects at once, and each login writes to the database
+  several times. App: a random extra delay before reconnecting; backend: fewer writes per login
+- [x] **Every message waited for the disk** (one transaction each, on the only connection): fixed 2026-12-25 by the
+  message log (backend PR #78; memory first, SQLite in batches every 200 ms, clean shutdown on deploy)
+
 ## Later (not needed for launch)
 - [ ] Backend: store location less precisely (round the stored coordinates; only the zone is needed after login)
-- [ ] Backend: remove the old v1 server (`/ws`, `clientmgmt` and its tests; the app no longer uses it). Update CI,
-  whose `go test ./...` runs the v1 tests against a running server
 - [ ] `clientMessageId`, so a retried send isn't stored twice (open-questions #20)
 - [ ] Indoor GPS and small defined zones (open-questions #21)
 - [ ] Place names for default zones, "Connaught Place" instead of "Nearby" (open-questions #22; check the cost)
