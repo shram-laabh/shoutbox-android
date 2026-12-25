@@ -129,6 +129,6 @@ The old Play developer account was **closed for inactivity on 2026-06-21** (it c
   ID as an Android app in Firebase, and replace `app/google-services.json`
 - [ ] Run the closed test Google requires for new personal accounts: at least 12 testers opted in for 14 days in a
   row, then apply for production access
-- [ ] Test on an Android 16 (API 36) emulator: the current emulators are API 35
+- [x] Test on an Android 16 (API 36) emulator (2026-12-25: `Pixel_7_Pro` AVD; instrumented tests and the release app)
 - [ ] Add the new account's **App signing key** SHA-1/SHA-256 (Play Console → App signing) to Firebase, or phone login
   fails for Play installs

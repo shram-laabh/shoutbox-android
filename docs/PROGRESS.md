@@ -34,12 +34,18 @@ Branch `release-target-api-36`.
   opt-outs). 131 unit tests pass; the release APK (`targetSdkVersion 36`) and the signed upload bundle
   (`./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`) build; installed over the old
   release on emulator-5554 and the channel list loads.
+- On a new Android 16 emulator (`Pixel_7_Pro`, emulator-5558): all 7 instrumented tests pass; the release app signs
+  in against production (test_9991), loads history and sends a message; layout fine.
 - The owner created a new **personal** Play developer account (verification pending), so the 12-testers / 14-days
   closed test applies.
-- Android Studio 2026.2.3 Patch 1 (Rabbit 3) downloaded for the owner (checksum verified); installed version was 2022.3.
+- Android Studio updated from 2022.3 to 2026.2.3 Patch 1 (Rabbit 3). The Mac is an **Apple M1**: the shell runs under
+  Rosetta and reports x86_64 (`uname -m`), so check `sysctl -n machdep.cpu.brand_string` before picking downloads;
+  start the emulator with `arch -arm64`. Unused system images (API 31/33/34, 35 google_apis) were deleted to free
+  disk space (the emulator needs 12 GB free). After replacing Android Studio, run `./gradlew --stop`: an old Gradle
+  daemon still points at the removed Java and AAPT2 fails to start.
 
 **Next**
-- Test on an API 36 emulator; privacy policy draft; Play Console forms; first upload to a closed test track.
+- Privacy policy draft; Play Console forms; first upload to a closed test track.
 
 ## 2026-12-24 (late night): instrumented tests
 Branch `m8-instrumented-tests` (on top of `m8-connection-indicator`, PR #78: merge that first).
