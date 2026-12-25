@@ -47,6 +47,7 @@ fun ErrorCode.messageRes(): Int = when (this) {
     ErrorCode.REPLY_NOT_FOUND -> R.string.error_reply_not_found
     ErrorCode.USER_NOT_FOUND -> R.string.error_user_not_found
     ErrorCode.REPORT_LIMIT_REACHED -> R.string.error_report_limit_reached
+    ErrorCode.RATE_LIMITED -> R.string.error_rate_limited
     ErrorCode.INTERNAL -> R.string.error_server
     ErrorCode.BAD_REQUEST,
     ErrorCode.NOT_AUTHENTICATED,

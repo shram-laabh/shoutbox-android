@@ -177,6 +177,7 @@
     <string name="report_sent">Thanks. The Shoutbox team will look at it.</string>
     <string name="report_sent_blocked">Thanks. The Shoutbox team will look at it, and you won\'t see their messages any more.</string>
     <string name="error_user_not_found">That account no longer exists.</string>
+    <string name="error_rate_limited">You\'re sending messages too fast. Wait a moment, then tap Shout again.</string>
     <string name="error_report_limit_reached">You\'ve sent a lot of reports today. Please try again tomorrow.</string>
 
     <!-- Terms, privacy and account deletion (open-questions #24, #26) -->

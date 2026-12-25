@@ -322,8 +322,19 @@ class V2WireTest {
             "ZONE_FULL", "NOT_CREATOR", "CANNOT_LEAVE_DEFAULT", "CANNOT_DELETE_DEFAULT", "INTERNAL",
             "MUTED", "CUSTOM_CHANNEL_ONLY", "DEFAULT_CHANNEL_ONLY", "USER_NOT_IN_CHANNEL", "USER_NOT_IN_ZONE",
             "CANNOT_TARGET_SELF", "REMOVED_FROM_CHANNEL", "REPLY_NOT_FOUND", "USER_NOT_FOUND", "REPORT_LIMIT_REACHED",
+            "RATE_LIMITED",
         )
         codes.forEach { assertEquals(it, ErrorCode.fromWire(it).name) }
+    }
+
+    @Test
+    fun `RATE_LIMITED error with retryAfter in details`() {
+        val frame = V2Wire.decodeFrame(
+            """{"type": "error", "requestId": "r12", "code": "RATE_LIMITED", "message": "sending too fast",
+              "details": {"retryAfter": 800}}""",
+        )!!
+        assertTrue(frame.isError)
+        assertEquals(ErrorCode.RATE_LIMITED, ErrorCode.fromWire(frame.code))
     }
 
     @Test
