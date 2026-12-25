@@ -5,6 +5,18 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: monitoring (Grafana Cloud)
+**Done**
+- Backend PR #79 (deployed): app metrics (`wsv2/metrics.go`), moved off the public port to 2112 (Docker network only),
+  `/healthz`, the Grafana Alloy agent in docker-compose, the dashboard and 13 alert rules as files in `monitoring/`.
+  Tried locally before merging (agent, app and a stand-in Prometheus; the down alerts fired when they should).
+- Owner: Grafana Cloud free account, the three secrets, the email contact point (the address must be a member of
+  the Grafana organization, so it was invited first), the default notification policy, the alert rules and the
+  dashboard imported. The dashboard shows production data (2 accounts, 0 custom channels).
+- Checked on production: `/metrics` answers 404, `/healthz` "ok", port 2112 not reachable from outside.
+
+**Next:** optional outside check (Synthetics); the rest of ROADMAP "Backend: security and capacity".
+
 ## 2026-12-25: backend review, message log
 **Done**
 - Went through the backend's architecture and its bottlenecks with the owner.

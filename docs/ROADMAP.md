@@ -157,15 +157,15 @@ Promises made on the public pages; commands in the backend README, "Operator com
   `docs/legal/privacy-policy.md` and the Play Data safety form together.
 
 ## Backend: security and capacity (reviewed 2026-12-25)
-From a review of the backend's architecture and bottlenecks (backend `ARCHITECTURE.md`). Suggested order: the three
-very small ones as one PR, then the send limit, then capacity.
+From a review of the backend's architecture and bottlenecks (backend `ARCHITECTURE.md`). Suggested order: the two
+very small ones (port 8080, encode once) as one PR, then the send limit, then capacity.
 
 **Security and safety, before launch**
 - [ ] **Send limit:** nothing stops one user or a script from flooding a zone (each message → every member, plus 2
   FCM pushes per closed app). About 1 message a second per user with short bursts; a new error code the app shows.
   Contract → backend → app
-- [ ] **`/metrics` is public** (`https://shoutboxapp.com/metrics` answers 200, checked 2026-12-25): serve it on the
-  loopback admin port only
+- [x] **`/metrics` is public**: fixed 2026-12-25 (backend PR #79). Metrics are on port 2112 inside the Docker network
+  only; `https://shoutboxapp.com/metrics` now answers 404, `/healthz` answers "ok"
 - [ ] **Port 8080 is open to the internet without TLS** (`http://shoutboxapp.com:8080` answers, checked 2026-12-25),
   bypassing Caddy. It was kept for old builds using `ws://<ip>:8080`; none are installed now. Stop publishing it in
   `docker-compose.prod.yml` and make the deploy's health check go through Caddy
@@ -184,6 +184,12 @@ very small ones as one PR, then the send limit, then capacity.
   bytes
 - [ ] **Reconnect rush after each deploy:** every app reconnects at once, and each login writes to the database
   several times. App: a random extra delay before reconnecting; backend: fewer writes per login
+- [x] **Monitoring dashboard and alerts** (2026-12-25, backend PR #79): Grafana Cloud free plan. The Alloy agent on the
+  server sends the app's metrics and the server's CPU, memory, disk and network every 30 s. The dashboard "Shoutbox
+  backend" and 13 email alerts (server down, errors, message log, pushes, disk, memory, CPU, new reports, waiting
+  deletion requests) are imported. Setup and what each alert means: backend `monitoring/README.md`
+- [ ] **Owner, optional:** Grafana Synthetics HTTP check of `https://shoutboxapp.com/healthz` from near India (catches
+  DNS, the HTTPS certificate and Caddy, which the agent can't see)
 - [x] **Every message waited for the disk** (one transaction each, on the only connection): fixed 2026-12-25 by the
   message log (backend PR #78; memory first, SQLite in batches every 200 ms, clean shutdown on deploy)
 
