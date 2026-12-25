@@ -363,6 +363,7 @@ enum class ErrorCode {
     REPLY_NOT_FOUND,
     USER_NOT_FOUND,
     REPORT_LIMIT_REACHED,
+    RATE_LIMITED,
     INTERNAL,
     UNKNOWN;
 
