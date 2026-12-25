@@ -106,14 +106,14 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 - [x] Drop duplicates by `messageId` when a message arrives over both WebSocket and FCM (M3c: `messages` table keyed by
   `messageId`, insert-or-ignore)
 
-## M8: Message history (status: history done and tested 2026-12-24; open-questions #3)
+## M8: Message history (status: done 2026-12-24; open-questions #3)
 - [x] **M8a (contract)** `channelHistory`, `replyTo` and `REPLY_NOT_FOUND` in `api/wire-format.md`
 - [x] **M8b (backend)** Keep the last 24 hours, up to 200 messages per channel (stored, deleted with the channel);
   `channelHistory`; `replyTo` copied into replies (also in FCM data); `REPLY_NOT_FOUND`
 - [x] **M8c (app)** Ask for messages newer than the newest one when a channel is opened or joined, and after a
   reconnect while it's open
 - [x] Connection status indicator (2026-12-24: banner on the list and chat; fresh connection when the network returns)
-- [ ] Instrumented UI tests for the main flows
+- [x] Instrumented UI tests for the main flows (2026-12-24: `AppFlowsTest` against a fake server; replaced the v1 test)
 
 ## Release: republish on Google Play (status: todo)
 The old Play developer account was **closed for inactivity on 2026-06-21**; Shoutbox is not on Play.

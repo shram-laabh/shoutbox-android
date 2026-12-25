@@ -97,7 +97,12 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   example in wire-format.md; `V2ClientTest`; `V2ErrorMessagesTest`), `data/auth/SessionManagerTest`,
   `data/auth/InputRulesTest`, `data/ChatRepositoryTest`, `data/ChannelRepositoryTest`, `data/BlockRepositoryTest`, `data/ChannelAccessTest`,
   `viewmodels/ChannelListStateTest`. Shared fakes: `data/remote/FakeTransport`,
-  `data/auth/FakeAuth.kt`. `AppMainUiTest` (instrumented) is old v1-era and needs rewriting.
+  `data/auth/FakeAuth.kt`.
+- Instrumented tests (`app/src/androidTest`, `./gradlew connectedAndroidTest`): `AppFlowsTest` runs the main flows
+  through the real MainActivity in `HiltTestApplication` (`HiltTestRunner`); `testing/TestModules.kt` swaps in
+  `FakeServer` (the v2 protocol in memory), an in-memory database, fake Firebase sign-in, `TestSetup.storedSession`
+  and a fixed `LocationSource` (`di/LocationModule` binds the real `LocationProvider`). The debug build can't be
+  installed over the release build (other signing key): uninstall the release app from the test device first.
 
 Toolchain (M1.5, 2026-12-22): AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 with the Compose compiler plugin, KSP 2.3.16 for
 Room and Hilt (no kapt). AGP 9 compiles Kotlin itself ("built-in Kotlin"): the app module does not apply

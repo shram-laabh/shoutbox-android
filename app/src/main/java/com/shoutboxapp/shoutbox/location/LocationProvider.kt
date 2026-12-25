@@ -23,18 +23,25 @@ data class LatLng(val latitude: Double, val longitude: Double)
  */
 private const val CURRENT_FIX_TIMEOUT_MS = 4_000L
 
+/** Where the phone is. [LocationProvider] is the real one; instrumented tests use a fixed place. */
+interface LocationSource {
+    fun hasPermission(): Boolean
+
+    /** The current location, or null if permission is missing or no fix is available. */
+    suspend fun currentLocation(): LatLng?
+}
+
 @Singleton
 class LocationProvider @Inject constructor(
     @ApplicationContext private val context: Context,
-) {
+) : LocationSource {
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
-    fun hasPermission(): Boolean =
+    override fun hasPermission(): Boolean =
         isGranted(Manifest.permission.ACCESS_FINE_LOCATION) || isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
 
-    /** The current location, or null if permission is missing or no fix is available. */
     @SuppressLint("MissingPermission") // checked by hasPermission()
-    suspend fun currentLocation(): LatLng? {
+    override suspend fun currentLocation(): LatLng? {
         if (!hasPermission()) return null
         return try {
             // A current fix, since the zone depends on it (the last known location isn't updated unless an app is

@@ -5,6 +5,29 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-24 (late night): instrumented tests
+Branch `m8-instrumented-tests` (on top of `m8-connection-indicator`, PR #78: merge that first).
+
+**Done**
+- Hilt test setup: `HiltTestRunner` (the app runs in `HiltTestApplication`), and `testing/TestModules.kt` replaces the
+  server (`FakeServer`: answers the v2 protocol in memory, records requests, sends pushes), the database (in-memory),
+  Firebase phone sign-in and the saved login (`TestSetup.storedSession`), and the location (fixed, in Delhi).
+- Production changes for it: a `location/LocationSource` interface (implemented by `LocationProvider`, bound in
+  `di/LocationModule`); the username confirm button got a test tag.
+- `AppFlowsTest`, 6 flows through the real MainActivity: new user signs in → username → channel list; history,
+  send and receive; reply (`replyOf` sent, quote shown); blocking hides messages; a mute replaces the message box;
+  creating a channel opens it. The old v1 `AppMainUiTest` is gone.
+- All 7 instrumented tests (with the template `ExampleInstrumentedTest`) pass on emulator-5556, twice in a row.
+  131 unit tests pass.
+
+**Notes**
+- The debug build has the same app ID as the release build but another signing key, so
+  `./gradlew connectedAndroidTest` needs the release app uninstalled from that device first (and Gradle uninstalls the
+  app afterwards). emulator-5556 was reinstalled with the release build and signed in again as test_9991.
+
+**Next**
+- M8 is done. Play release (owner: developer account, app ID check), open questions #16, #20, #21, #22.
+
 ## 2026-12-24 (late night): connection indicator
 Branch `m8-connection-indicator`.
 

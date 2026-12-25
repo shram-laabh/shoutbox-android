@@ -12,7 +12,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class LocationRepository @Inject constructor(
-    private val provider: LocationProvider,
+    private val provider: LocationSource,
 ) {
     private val _latest = MutableStateFlow<LatLng?>(null)
     /** null until a location has been read (e.g. permission not granted yet). */

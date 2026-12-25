@@ -28,7 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.shoutboxapp.shoutbox.data.auth.SessionState
-import com.shoutboxapp.shoutbox.location.LocationProvider
+import com.shoutboxapp.shoutbox.location.LocationSource
 import com.shoutboxapp.shoutbox.screens.BlockedUsersScreen
 import com.shoutboxapp.shoutbox.screens.ChannelListScreen
 import com.shoutboxapp.shoutbox.screens.ChatAppScreen
@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     // `by viewModels()` keeps the same ViewModel across rotations.
     private val sessionViewModel: SessionViewModel by viewModels()
 
-    @Inject lateinit var locationProvider: LocationProvider
+    @Inject lateinit var locationProvider: LocationSource
 
 
     private val permissionLauncher = registerForActivityResult(
