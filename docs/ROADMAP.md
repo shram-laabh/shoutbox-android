@@ -194,6 +194,7 @@ very small ones (port 8080, encode once) as one PR, then the send limit, then ca
   message log (backend PR #78; memory first, SQLite in batches every 200 ms, clean shutdown on deploy)
 
 ## Later (not needed for launch)
+- Scaling beyond one server: notes only, not planned (`docs/SCALING.md`); first see how the product does
 - [ ] Backend: store location less precisely (round the stored coordinates; only the zone is needed after login)
 - [ ] `clientMessageId`, so a retried send isn't stored twice (open-questions #20)
 - [ ] Indoor GPS and small defined zones (open-questions #21)
