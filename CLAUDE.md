@@ -89,9 +89,10 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     6→7 added `channels.mutedUntil` / `removedFromChannel` and `messages.event` / `eventUntil`; 7→8 the reply quote
     (`messages.replyToSenderId` / `replyToSenderUsername` / `replyToText`).
 - `location/LocationProvider`: reads location (never requests permission).
-- `PushNotificationService` (`@AndroidEntryPoint`): FCM data push → `ChatRepository.saveFromFcm` (ignored while logged
-  out); new FCM token → `FcmTokenRepository`. The notification push is shown by Android itself (channel and icon set in
-  the manifest); the app doesn't build notifications. Its data (`channelId`, `channelName`, no `type`) comes back as
+- `PushNotificationService` (`@AndroidEntryPoint`): new FCM token → `FcmTokenRepository`. The server sends only grouped
+  notification pushes now (wire-format "FCM notification", open-questions #28), shown by Android itself (channel and
+  icon set in the manifest); the app doesn't build notifications. A data push (`type: "message"`, older servers) is
+  still saved via `ChatRepository.saveFromFcm` (ignored while logged out). Its data (`channelId`, `channelName`, no `type`) comes back as
   the tap's intent extras.
 - `NetworkMonitor` (`@Singleton`): `isOnline` StateFlow from Android's default network. `SessionViewModel` turns it
   and `session.isReady` into `connection` (`data/ConnectionStatus`), shown by `screens/ConnectionBanner` on the list

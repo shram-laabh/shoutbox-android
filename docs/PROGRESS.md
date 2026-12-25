@@ -5,6 +5,19 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: push grouping; send limit and port 8080 live
+**Done**
+- Send limit (backend #80, app #87) and port 8080 (backend #81) merged and deployed: `http://shoutboxapp.com:8080`
+  no longer answers; `/healthz` and `/privacy` fine. The two merges deployed at the same time and one deploy failed:
+  backend branch `deploy-one-at-a-time.main` makes deploys wait for each other.
+- Push grouping (open-questions #28, wire-format "FCM notification"): backend branch `push-grouping.main`
+  (`wsv2/notices.go`, tests, metric `shoutbox_pushes_held_total` on the dashboard). No app change: the channel list's
+  order comes from the server and a channel loads what it missed when opened.
+
+**Next:** merge `deploy-one-at-a-time.main` first, then `push-grouping.main`; then check on a phone with the app
+closed: one notification at once, then "n new messages" two minutes later. Re-import `dashboard.json` and add the
+alert ShoutboxFlooding in Grafana.
+
 ## 2026-12-25: send limit, port 8080
 **Done**
 - Send limit: contract (wire-format `sendMessage`, `RATE_LIMITED` with `details.retryAfter`; open-questions #27),
