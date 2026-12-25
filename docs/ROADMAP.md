@@ -31,7 +31,7 @@ Make the existing app a safe base before adding features. No backend dependency.
   Done: AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21 (Hilt doesn't read Kotlin 2.5 yet), KSP 2.3.16, Hilt 2.61 on KSP (kapt
   removed), Room 2.8.5, kotlinx-serialization 1.13.0, coroutines 1.11.0. Compose BOM, AndroidX, Firebase BOM and
   targetSdk unchanged (separate update).
-- [ ] **Owner action:** update Android Studio to the current version (2022.3 can't sync AGP 9).
+- [x] **Owner action:** update Android Studio to the current version (2026-12-25: 2026.2.3 Patch 1, Apple-silicon build).
 
 ## M2: Backend API v2 client (status: done 2026-12-23; `data/remote/v2/`, not used by the app until M3)
 - [x] Kotlin data classes for every request, response and push (from the agreed wire format)
