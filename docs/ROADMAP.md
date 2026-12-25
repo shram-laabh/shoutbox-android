@@ -119,7 +119,12 @@ One PR per step. Contract: `api/wire-format.md` ("Zones", "Channels").
 The old Play developer account was **closed for inactivity on 2026-06-21** (it can't be reopened); Shoutbox is not on Play.
 - [x] **Owner action:** create a new Play developer account (2026-12-25: personal account; identity verification pending)
 - [x] Target Android 16 (API 36), required for new apps and updates from 2026-08-31 (2026-12-25)
-- [ ] Privacy policy (public URL), Data safety, content rating, target audience in Play Console
+- [x] Privacy policy draft (2026-12-25: `docs/legal/privacy-policy.md`; owner fills in the bracketed parts) and
+  unused permissions removed (background location, boot, Wi-Fi state, wake lock)
+- [ ] **Account deletion** (Play requires it for apps with accounts): backend `deleteAccount` + in-app "Delete
+  account" + a public web page to request deletion
+- [ ] Host the privacy policy and the deletion page at public URLs (e.g. `shoutboxapp.com/privacy`)
+- [ ] Play Console: Data safety, content rating, target audience, ads
 - [ ] Check whether the app ID `com.shoutboxapp.shoutbox` can be reused; if not, change `applicationId`, register the new
   ID as an Android app in Firebase, and replace `app/google-services.json`
 - [ ] Run the closed test Google requires for new personal accounts: at least 12 testers opted in for 14 days in a

@@ -5,6 +5,26 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: privacy policy draft
+Branch `release-privacy-policy`.
+
+**Done**
+- `docs/legal/privacy-policy.md`: written from what the app and backend store (phone, username, last login location,
+  24 h message history, channels and moderation, FCM token incl. message text in pushes, encrypted session; block
+  list and messages only on the phone). Bracketed placeholders for the owner: name, contact email, hosting, deletion
+  path, minimum age.
+- Manifest: removed `ACCESS_BACKGROUND_LOCATION` (never used; Play reviews apps that ask for it and would likely
+  reject this one), `RECEIVE_BOOT_COMPLETED`, `ACCESS_WIFI_STATE`, `WAKE_LOCK` (v1 leftovers; FCM adds wake lock itself).
+
+**Found**
+- Play requires **account deletion** (in the app and via a web page) for apps that create accounts. Shoutbox has none
+  yet: added to the roadmap.
+- The server keeps the precise location of the last login with the account; only the zone is needed. Worth reducing
+  (store the zone, or round the coordinates) before release; the policy describes the current behaviour.
+
+**Next**
+- Owner fills in the placeholders; account deletion (backend, app, web page); host the policy.
+
 ## 2026-12-25: target API 36
 Branch `release-target-api-36`.
 
