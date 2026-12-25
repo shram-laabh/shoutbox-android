@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shoutboxapp.shoutbox.data.BlockRepository
+import com.shoutboxapp.shoutbox.data.ReportRepository
 import com.shoutboxapp.shoutbox.data.ChannelAccess
 import com.shoutboxapp.shoutbox.data.ChannelRepository
 import com.shoutboxapp.shoutbox.data.ChatRepository
@@ -15,6 +16,7 @@ import com.shoutboxapp.shoutbox.data.channelAccess
 import com.shoutboxapp.shoutbox.data.local.MessageEntity
 import com.shoutboxapp.shoutbox.data.remote.v2.ChannelInfo
 import com.shoutboxapp.shoutbox.data.remote.v2.ErrorCode
+import com.shoutboxapp.shoutbox.data.remote.v2.ReportReason
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Error
 import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
 import com.shoutboxapp.shoutbox.data.remote.v2.messageRes
@@ -55,6 +57,7 @@ class ChatViewModel @Inject constructor(
     private val channels: ChannelRepository,
     private val session: SessionManager,
     private val blocks: BlockRepository,
+    private val reports: ReportRepository,
 ) : ViewModel() {
 
     val channelId: String = checkNotNull(savedState[CHANNEL_ID]) { "No channelId in the route" }
@@ -243,6 +246,22 @@ class ChatViewModel @Inject constructor(
     /** Default channel: one vote to mute [userId]. Only "counted" is shown; the count stays secret. */
     fun voteMute(userId: String) = act({ channels.voteMute(channelId, userId) }) {
         showError(R.string.vote_counted)
+    }
+
+    /**
+     * Reports [userId] (for [messageId], or null: as a user) to the operator; [alsoBlock] blocks them afterwards.
+     * Works in any channel, also read-only ones: only the connection is needed.
+     */
+    fun report(
+        userId: String,
+        username: String,
+        messageId: String?,
+        reason: ReportReason,
+        details: String,
+        alsoBlock: Boolean,
+    ) = act({ reports.report(userId, messageId, reason, details) }) {
+        if (alsoBlock) blocks.block(userId, username)
+        showError(if (alsoBlock) R.string.report_sent_blocked else R.string.report_sent)
     }
 
     /** Personal block (app-only): hides [username]'s messages from me everywhere. */

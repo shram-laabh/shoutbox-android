@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.LocalUriHandler
+import com.shoutboxapp.shoutbox.viewmodels.DeleteAccountUi
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -68,6 +72,9 @@ fun ChannelListScreen(
     onOpenChannel: (String) -> Unit,
     onLogout: () -> Unit,
     onBlockedUsers: () -> Unit,
+    deleteAccount: DeleteAccountUi = DeleteAccountUi(),
+    onDeleteAccount: () -> Unit = {},
+    onDeleteAccountDone: () -> Unit = {},
     viewModel: ChannelListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,6 +91,7 @@ fun ChannelListScreen(
     ChannelListContent(
         state, onOpenChannel, onLogout, onNewChannel = viewModel::openCreate, onBlockedUsers = onBlockedUsers,
         connection = connection,
+        deleteAccount = deleteAccount, onDeleteAccount = onDeleteAccount, onDeleteAccountDone = onDeleteAccountDone,
     )
 
     create?.let { dialog ->
@@ -149,8 +157,13 @@ fun ChannelListContent(
     onNewChannel: () -> Unit = {},
     onBlockedUsers: () -> Unit = {},
     connection: ConnectionStatus = ConnectionStatus.ONLINE,
+    deleteAccount: DeleteAccountUi = DeleteAccountUi(),
+    onDeleteAccount: () -> Unit = {},
+    onDeleteAccountDone: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
     var menuOpen by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.testTag("ChannelListScreen"),
@@ -190,9 +203,24 @@ fun ChannelListContent(
                             modifier = Modifier.testTag("MenuBlockedUsers"),
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.legal_privacy)) },
+                            onClick = { menuOpen = false; uriHandler.openUri(LegalLinks.PRIVACY) },
+                            modifier = Modifier.testTag("MenuPrivacy"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.legal_terms)) },
+                            onClick = { menuOpen = false; uriHandler.openUri(LegalLinks.TERMS) },
+                            modifier = Modifier.testTag("MenuTerms"),
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.chat_logout)) },
                             onClick = { menuOpen = false; confirmLogout = true },
                             modifier = Modifier.testTag("LogoutButton"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete_account), color = MaterialTheme.colorScheme.error) },
+                            onClick = { menuOpen = false; confirmDelete = true },
+                            modifier = Modifier.testTag("MenuDeleteAccount"),
                         )
                     }
                 },
@@ -231,6 +259,39 @@ fun ChannelListContent(
                 }
             }
         }
+    }
+
+    if (confirmDelete || deleteAccount.busy || deleteAccount.error != null) {
+        val close = { confirmDelete = false; onDeleteAccountDone() }
+        AlertDialog(
+            onDismissRequest = { if (!deleteAccount.busy) close() },
+            title = { Text(stringResource(R.string.delete_account_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.delete_account_body))
+                    deleteAccount.error?.let {
+                        Text(
+                            stringResource(it),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 12.dp).testTag("DeleteAccountError"),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onDeleteAccount,
+                    enabled = !deleteAccount.busy,
+                    modifier = Modifier.testTag("DeleteAccountConfirm"),
+                ) {
+                    if (deleteAccount.busy) CircularProgressIndicator(Modifier.size(20.dp))
+                    else Text(stringResource(R.string.delete_account_confirm), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = close, enabled = !deleteAccount.busy) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 
     if (confirmLogout) {

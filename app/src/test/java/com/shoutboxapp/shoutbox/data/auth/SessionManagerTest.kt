@@ -425,4 +425,41 @@ class SessionManagerTest {
         assertNull(manager.zone.value)
         assertNull(manager.loginLocation.value)
     }
+
+    @Test
+    fun `deleteAccount signs out only once the server confirms`() = runTest {
+        store.saved = savedSession
+        val manager = newManager()
+        manager.start()
+        runCurrent()
+        replyOk(0, loginReply())
+
+        val failed = async { manager.deleteAccount() }
+        runCurrent()
+        assertEquals("deleteAccount", transport.typeOf(1))
+        replyError(1, "INTERNAL")
+        assertTrue(failed.await() is V2Result.Failed)
+        assertTrue(manager.state.value is SessionState.SignedIn)
+        assertEquals(savedSession, store.saved)
+
+        val done = async { manager.deleteAccount() }
+        runCurrent()
+        assertEquals("deleteAccount", transport.typeOf(2))
+        replyOk(2, "{}")
+        assertTrue(done.await() is V2Result.Ok)
+        assertEquals(SessionState.SignedOut, manager.state.value)
+        assertNull(store.saved)
+        assertTrue(firebase.signedOut)
+        assertFalse(transport.wanted)
+    }
+
+    @Test
+    fun `deleteAccount needs the connection`() = runTest {
+        store.saved = savedSession
+        val manager = newManager()
+        runCurrent() // not started: not connected
+
+        assertEquals(V2Result.Failed(V2Error.NotConnected), manager.deleteAccount())
+        assertEquals(savedSession, store.saved)
+    }
 }

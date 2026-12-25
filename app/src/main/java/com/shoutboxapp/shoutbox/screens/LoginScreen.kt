@@ -96,6 +96,7 @@ private fun PhoneStep(state: LoginUiState, onPhoneChange: (String) -> Unit, onSe
     ErrorText(state.error)
     Spacer(Modifier.height(16.dp))
     BusyButton(stringResource(R.string.login_send_code), busy = state.busy, enabled = state.canSendCode, onClick = onSend, tag = "SendCodeButton")
+    LegalNotice()
 }
 
 @Composable

@@ -73,6 +73,26 @@ class V2WireTest {
     )
 
     @Test
+    fun `deleteAccount request has an empty payload`() = assertEncodes(
+        Operations.deleteAccount, "r10", Empty,
+        """{"type": "deleteAccount", "requestId": "r10", "payload": {}}""",
+    )
+
+    @Test
+    fun `report request`() = assertEncodes(
+        Operations.report, "r40",
+        ReportRequest("88", "m990", ReportReason.HARASSMENT.wire, "keeps insulting people"),
+        """{"type": "report", "requestId": "r40", "payload": {
+          "userId": "88", "messageId": "m990", "reason": "harassment", "details": "keeps insulting people"}}""",
+    )
+
+    @Test
+    fun `report of a user always carries messageId, and no details when there are none`() = assertEncodes(
+        Operations.report, "r41", ReportRequest("88", null, ReportReason.SPAM.wire),
+        """{"type": "report", "requestId": "r41", "payload": {"userId": "88", "messageId": null, "reason": "spam"}}""",
+    )
+
+    @Test
     fun `setUsername request`() = assertEncodes(
         Operations.setUsername, "r3", SetUsernameRequest("chaiwala42"),
         """{"type": "setUsername", "requestId": "r3", "payload": {"username": "chaiwala42"}}""",
@@ -301,7 +321,7 @@ class V2WireTest {
             "OUT_OF_ZONE", "CHANNEL_NOT_FOUND", "CHANNEL_NAME_INVALID", "CHANNEL_NAME_TAKEN", "CHANNEL_LIMIT_REACHED",
             "ZONE_FULL", "NOT_CREATOR", "CANNOT_LEAVE_DEFAULT", "CANNOT_DELETE_DEFAULT", "INTERNAL",
             "MUTED", "CUSTOM_CHANNEL_ONLY", "DEFAULT_CHANNEL_ONLY", "USER_NOT_IN_CHANNEL", "USER_NOT_IN_ZONE",
-            "CANNOT_TARGET_SELF", "REMOVED_FROM_CHANNEL", "REPLY_NOT_FOUND",
+            "CANNOT_TARGET_SELF", "REMOVED_FROM_CHANNEL", "REPLY_NOT_FOUND", "USER_NOT_FOUND", "REPORT_LIMIT_REACHED",
         )
         codes.forEach { assertEquals(it, ErrorCode.fromWire(it).name) }
     }

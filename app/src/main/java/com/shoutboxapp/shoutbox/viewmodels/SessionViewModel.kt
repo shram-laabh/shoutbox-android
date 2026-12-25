@@ -1,5 +1,6 @@
 package com.shoutboxapp.shoutbox.viewmodels
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shoutboxapp.shoutbox.NetworkMonitor
@@ -8,6 +9,8 @@ import com.shoutboxapp.shoutbox.data.FcmTokenRepository
 import com.shoutboxapp.shoutbox.data.connectionStatus
 import com.shoutboxapp.shoutbox.data.auth.SessionManager
 import com.shoutboxapp.shoutbox.data.auth.SessionState
+import com.shoutboxapp.shoutbox.data.remote.v2.V2Result
+import com.shoutboxapp.shoutbox.data.remote.v2.messageRes
 import com.shoutboxapp.shoutbox.location.LocationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +96,27 @@ class SessionViewModel @Inject constructor(
         viewModelScope.launch { session.logout() }
     }
 
+    private val _deleteAccount = MutableStateFlow(DeleteAccountUi())
+
+    /** The "Delete account" dialog on the channel list: busy while the server deletes, or why it failed. */
+    val deleteAccount: StateFlow<DeleteAccountUi> = _deleteAccount.asStateFlow()
+
+    /** Deletes the account for good; once the server confirms, the session ends and the login screen appears. */
+    fun deleteAccount() {
+        if (_deleteAccount.value.busy) return
+        _deleteAccount.value = DeleteAccountUi(busy = true)
+        viewModelScope.launch {
+            _deleteAccount.value = when (val result = session.deleteAccount()) {
+                is V2Result.Ok -> DeleteAccountUi()
+                is V2Result.Failed -> DeleteAccountUi(error = result.error.messageRes())
+            }
+        }
+    }
+
+    fun clearDeleteAccountError() {
+        _deleteAccount.value = DeleteAccountUi()
+    }
+
     private fun refreshLocation() {
         viewModelScope.launch { locations.refresh() }
     }
@@ -100,3 +124,6 @@ class SessionViewModel @Inject constructor(
 
 /** A channel to open, with its name for the title until the channel list has it (null for a default channel). */
 data class OpenChannel(val channelId: String, val name: String?)
+
+/** State of an account deletion: [busy] while waiting for the server; [error] a string resource if it failed. */
+data class DeleteAccountUi(val busy: Boolean = false, @StringRes val error: Int? = null)

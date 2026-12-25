@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val navController = rememberNavController()
                     val connection by sessionViewModel.connection.collectAsStateWithLifecycle()
+                    val deleteAccount by sessionViewModel.deleteAccount.collectAsStateWithLifecycle()
                     FollowSession(navController)
                     FollowNotificationTaps(navController)
                     NavHost(navController, startDestination = Routes.LAUNCH) {
@@ -123,6 +124,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenChannel = { navController.navigate(Routes.channel(it)) },
                                 onLogout = sessionViewModel::logout,
                                 onBlockedUsers = { navController.navigate(Routes.BLOCKED) },
+                                deleteAccount = deleteAccount,
+                                onDeleteAccount = sessionViewModel::deleteAccount,
+                                onDeleteAccountDone = sessionViewModel::clearDeleteAccountError,
                             )
                         }
                         composable(Routes.BLOCKED) {

@@ -5,6 +5,34 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-25: Google Play requirements (account deletion, reporting, terms)
+Branches: `play-contract` (docs), backend `play-requirements.main`, app `play-app-requirements` (on top of
+`play-contract`).
+
+**Decided with the owner:** developer name "Shoutbox", contact `shoutboxsocial@gmail.com`, hosting not named, web
+deletion requests confirmed by hand (open-questions #24–#26).
+
+**Done**
+- Contract (`wire-format.md`): `deleteAccount`, `report`, error codes `USER_NOT_FOUND` / `REPORT_LIMIT_REACHED`,
+  "Web pages". Open question #16 marked decided (built in M7).
+- Backend: `deleteAccount` (leaves channels with creator handover, deletes kept messages and their quotes, tokens, the
+  user, the Firebase user); `report` (stored with the server's copy of the message; 20 a day; 90 days); pages
+  `/`, `/privacy`, `/terms`, `/delete-account` (package `web`); operator commands `shoutbox-bin admin reports |
+  deletion-requests | delete-account | delete-user | request-done` on a loopback-only port (README "Operator
+  commands"). Tests pass, also with `-race`; pages and admin commands tried locally.
+- App: ⋮ menu → Privacy policy, Terms of use, Delete account (confirm dialog, error shown, signs out when done);
+  long-press a message → Report; members list → Report (reason, optional note, "Also block", ticked by default);
+  login screen: "By continuing you agree to the Terms of use and the Privacy policy… 18 or older" with links.
+  `docs/legal/privacy-policy.md` now mirrors the published page. 136 unit tests and 10 instrumented tests (Android
+  16 emulator) pass.
+
+**Not yet tested:** the app against the new backend (it isn't deployed until the backend PR is merged).
+
+**Next**
+- Merge and deploy the backend; check the pages and in-app deletion and reporting against production.
+- Owner: check reports daily (`admin reports`), handle deletion requests within 7 days (the pages promise both).
+- Play Console forms (Data safety, content rating, target audience 18+, ads: none); first upload to a closed test.
+
 ## 2026-12-25: privacy policy draft
 Branch `release-privacy-policy`.
 

@@ -91,7 +91,8 @@ class FakeServer : FrameTransport {
             username = p["username"]!!.jsonPrimitive.content
             buildJsonObject { put("username", username) }
         }
-        "updateFcmToken", "logout", "setChannelNotifications", "voteMute" -> JsonObject(emptyMap())
+        "updateFcmToken", "logout", "setChannelNotifications", "voteMute", "deleteAccount", "report" ->
+            JsonObject(emptyMap())
         "listChannels" -> buildJsonObject {
             put("zone", zone)
             put("channels", buildJsonArray { add(defaultChannel); customChannels.forEach { add(it) } })
