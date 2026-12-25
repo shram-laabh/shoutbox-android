@@ -23,6 +23,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
+import com.shoutboxapp.shoutbox.data.MAX_REPORT_DETAILS
+import com.shoutboxapp.shoutbox.data.remote.v2.ReportReason
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -301,6 +311,7 @@ fun ChatAppScreen(
                                 { viewModel.startReply(msg) }
                             } else null,
                             onBlock = { target = Target(Action.BLOCK, msg.senderId, msg.username) },
+                            onReport = { target = Target(Action.REPORT, msg.senderId, msg.username, msg.messageId) },
                             onVote = if (uiState.canVote) {
                                 { target = Target(Action.VOTE, msg.senderId, msg.username) }
                             } else null,
@@ -355,7 +366,20 @@ fun ChatAppScreen(
         )
     }
 
-    target?.let { t ->
+    target?.takeIf { it.action == Action.REPORT }?.let { t ->
+        ReportDialog(
+            username = t.username,
+            aboutMessage = t.messageId != null,
+            alreadyBlocked = t.userId in blockedIds,
+            onSend = { reason, details, alsoBlock ->
+                target = null
+                viewModel.report(t.userId, t.username, t.messageId, reason, details, alsoBlock)
+            },
+            onDismiss = { target = null },
+        )
+    }
+
+    target?.takeIf { it.action != Action.REPORT }?.let { t ->
         val (titleRes, bodyRes, confirmRes) = when (t.action) {
             Action.MUTE -> Triple(R.string.mute_title, R.string.mute_body, R.string.mute)
             Action.REMOVE -> Triple(R.string.remove_title, R.string.remove_body, R.string.remove)
@@ -383,9 +407,86 @@ fun ChatAppScreen(
 private enum class Confirm { LEAVE, DELETE }
 
 /** What can be done to another user from a message or the members list. */
-private enum class Action { BLOCK, UNBLOCK, MUTE, UNMUTE, REMOVE, VOTE }
+private enum class Action { BLOCK, UNBLOCK, MUTE, UNMUTE, REMOVE, VOTE, REPORT }
 
-private data class Target(val action: Action, val userId: String, val username: String)
+/** [messageId]: the message a report is about (null: the user, from the members list). */
+private data class Target(val action: Action, val userId: String, val username: String, val messageId: String? = null)
+
+private val reasonLabels = listOf(
+    ReportReason.SPAM to R.string.report_reason_spam,
+    ReportReason.HARASSMENT to R.string.report_reason_harassment,
+    ReportReason.HATE to R.string.report_reason_hate,
+    ReportReason.SEXUAL to R.string.report_reason_sexual,
+    ReportReason.VIOLENCE to R.string.report_reason_violence,
+    ReportReason.OTHER to R.string.report_reason_other,
+)
+
+/**
+ * Report [username] (or, [aboutMessage], their message): pick a reason, add an optional note, and block them too
+ * (ticked unless [alreadyBlocked]). Reports go to the operator, never to the reported person.
+ */
+@Composable
+private fun ReportDialog(
+    username: String,
+    aboutMessage: Boolean,
+    alreadyBlocked: Boolean,
+    onSend: (ReportReason, String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var reason by remember { mutableStateOf<ReportReason?>(null) }
+    var details by remember { mutableStateOf("") }
+    var alsoBlock by remember { mutableStateOf(!alreadyBlocked) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(if (aboutMessage) R.string.report_message_title else R.string.report_user_title, username))
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.report_body), style = MaterialTheme.typography.bodyMedium)
+                reasonLabels.forEach { (r, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = reason == r, onClick = { reason = r }, role = Role.RadioButton)
+                            .testTag("ReportReason-${r.wire}"),
+                    ) {
+                        RadioButton(selected = reason == r, onClick = null)
+                        Text(stringResource(label), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { details = it.take(MAX_REPORT_DETAILS) },
+                    label = { Text(stringResource(R.string.report_details)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("ReportDetails"),
+                )
+                if (!alreadyBlocked) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .toggleable(value = alsoBlock, onValueChange = { alsoBlock = it }, role = Role.Checkbox)
+                            .testTag("ReportAlsoBlock"),
+                    ) {
+                        Checkbox(checked = alsoBlock, onCheckedChange = null)
+                        Text(stringResource(R.string.report_also_block, username), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { reason?.let { onSend(it, details, alsoBlock && !alreadyBlocked) } },
+                enabled = reason != null,
+                modifier = Modifier.testTag("ReportSend"),
+            ) { Text(stringResource(R.string.report)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
 
 @Composable
 private fun ChannelMenu(
@@ -537,6 +638,7 @@ private fun MemberMenu(
             else item(Action.MUTE, R.string.mute, "MemberMute", enabled = !acting)
             item(Action.REMOVE, R.string.remove, "MemberRemove", enabled = !acting)
         }
+        item(Action.REPORT, R.string.report, "MemberReport")
         if (isBlocked) item(Action.UNBLOCK, R.string.blocked_unblock, "MemberUnblock")
         else item(Action.BLOCK, R.string.block, "MemberBlock")
     }
@@ -626,8 +728,8 @@ private fun ChannelAccess.noticeRes(): Int? = when (this) {
 /**
  * One message, with the quote of the original above the text if it is a reply ([quoteHidden]: its sender is
  * blocked; tapping the quote calls [onQuoteClick]). A long press opens a small menu: "Reply" ([onReply], where
- * sending works), and on someone else's message "Block", and "Vote to mute" ([onVote], in the default channel) or
- * "Mute" ([onMute], for a custom channel's creator). Block, vote and mute then ask to confirm.
+ * sending works), and on someone else's message "Report" ([onReport]), "Block", and "Vote to mute" ([onVote], in the
+ * default channel) or "Mute" ([onMute], for a custom channel's creator). Block, vote and mute then ask to confirm.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -637,6 +739,7 @@ fun MessageBox(
     onQuoteClick: () -> Unit = {},
     onReply: (() -> Unit)? = null,
     onBlock: () -> Unit = {},
+    onReport: () -> Unit = {},
     onVote: (() -> Unit)? = null,
     onMute: (() -> Unit)? = null,
 ) {
@@ -679,6 +782,11 @@ fun MessageBox(
                     modifier = Modifier.testTag("MessageMute"),
                 )
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.report)) },
+                onClick = { menuOpen = false; onReport() },
+                modifier = Modifier.testTag("MessageReport"),
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.block_user, message.username)) },
                 onClick = { menuOpen = false; onBlock() },

@@ -196,6 +196,17 @@ class SessionManager(
         signOutLocally()
     }
 
+    /**
+     * Deletes the account on the server for good (wire-format.md `deleteAccount`), then signs out here like [logout].
+     * Needs the connection: unlike logout, nothing happens on this phone if the server didn't confirm it.
+     */
+    suspend fun deleteAccount(): V2Result<Empty> {
+        if (!_isReady.value) return V2Result.Failed(V2Error.NotConnected)
+        val result = client.call(Operations.deleteAccount, Empty)
+        if (result is V2Result.Ok) signOutLocally()
+        return result
+    }
+
     private suspend fun openConnectionWhenNeeded() {
         combine(started, signingIn, _state) { started, signingIn, state ->
             signingIn || (started && state is SessionState.SignedIn)

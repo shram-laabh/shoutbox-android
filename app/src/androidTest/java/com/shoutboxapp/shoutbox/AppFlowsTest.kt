@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -164,6 +165,52 @@ class AppFlowsTest {
         compose.waitFor(hasTestTag("MutedNotice"))
         compose.waitUntilDoesNotExist(hasTestTag("ChatMessage"), 5_000)
         compose.waitFor(hasText("You were muted by votes", substring = true))
+    }
+
+    @Test
+    fun theLoginScreenLinksTheTermsAndPrivacyPolicy() {
+        startApp(signedIn = false)
+        compose.waitFor(hasTestTag("LegalNotice"))
+        compose.onNodeWithTag("LegalNotice").assertTextContains("Terms of use", substring = true)
+        compose.onNodeWithTag("LegalNotice").assertTextContains("Privacy policy", substring = true)
+    }
+
+    @Test
+    fun deletingTheAccountSignsOut() {
+        startApp()
+        compose.waitFor(hasTestTag("ListMenu"))
+        compose.onNodeWithTag("ListMenu").performClick()
+        compose.waitFor(hasTestTag("MenuDeleteAccount"))
+        compose.onNodeWithTag("MenuDeleteAccount").performClick()
+        compose.waitFor(hasTestTag("DeleteAccountConfirm"))
+        compose.onNodeWithTag("DeleteAccountConfirm").performClick()
+
+        compose.waitFor(hasTestTag("PhoneField")) // back at the login screen
+        assertEquals(1, server.sent("deleteAccount").size)
+    }
+
+    @Test
+    fun reportingAMessageSendsItAndBlocksTheSender() {
+        startApp {
+            history[DEFAULT_CHANNEL] = mutableListOf(message("m1", DEFAULT_CHANNEL, "ravi", "You are all idiots", 1000))
+        }
+        openNearby()
+        compose.waitFor(hasText("You are all idiots"))
+        compose.onNodeWithText("You are all idiots").performTouchInput { longClick() }
+        compose.waitFor(hasTestTag("MessageReport"))
+        compose.onNodeWithTag("MessageReport").performClick()
+        compose.waitFor(hasTestTag("ReportReason-harassment"))
+        compose.onNodeWithTag("ReportReason-harassment").performClick()
+        compose.onNodeWithTag("ReportDetails").performTextInput("insults everyone")
+        compose.onNodeWithTag("ReportSend").performClick()
+
+        compose.waitUntil(10_000) { server.sent("report").isNotEmpty() }
+        val report = server.sent("report").single()
+        assertEquals("77", report["userId"]!!.jsonPrimitive.content)
+        assertEquals("m1", report["messageId"]!!.jsonPrimitive.content)
+        assertEquals("harassment", report["reason"]!!.jsonPrimitive.content)
+        assertEquals("insults everyone", report["details"]!!.jsonPrimitive.content)
+        compose.waitUntilDoesNotExist(hasText("You are all idiots"), 5_000) // "Also block" is ticked by default
     }
 
     @Test

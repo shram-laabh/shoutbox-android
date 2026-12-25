@@ -43,10 +43,10 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
   over the list once signed in; the name in the route is the title until the channel is stored. Test tags are exposed
   as resource ids (`testTagsAsResourceId`) for UI Automator. Each screen gets its own ViewModel with `hiltViewModel()`
   (`LoginViewModel`, `UsernameViewModel`, `ChannelListViewModel`, `ChatViewModel`, which reads `channelId` from the
-  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog; ⋮ → Blocked users, Log out),
+  route via `SavedStateHandle`). Screens: `ChannelListScreen` (current zone + "Previous areas"; "+" → create dialog; ⋮ → Blocked users, Privacy policy, Terms of use, Log out, Delete account),
   `BlockedUsersScreen` (`BlockedUsersViewModel`; unblock),
   `ChatAppScreen` (one channel; long-press → Reply (strip above the input, quote above each reply); Join button, ⋮ menu: members (a ⋮ per member: Mute/Unmute and Remove for the
-  creator, Block/Unblock), notifications, leave, delete; long-press someone's message → Block, Vote to mute (default
+  creator, Block/Unblock), notifications, leave, delete; long-press someone's message → Report, Block, Vote to mute (default
   channel) or Mute (creator); moderation lines in the chat; "muted until …" in place of the input while muted;
   read-only notice from `data/ChannelAccess` when sending isn't possible).
 - Data layer (`data/`):
@@ -74,6 +74,10 @@ Prefer conventional, well-documented patterns. Keep changes small and reviewable
     stay stored (read-only) so their messages stay readable; cleared on logout. Also moderation: mute / unmute /
     voteMute / removeMember, and my own mute (`mutedUntil`) and removal (`removedFromChannel`) from pushes and lists.
     `ChatRepository` turns the moderation pushes into chat lines (`MessageEntity.event`, `saveEvent`).
+  - `ReportRepository`: `report` of a message or a user to the operator (wire-format.md "Reports"; Play requires it).
+    Account deletion is `SessionManager.deleteAccount()` (signs out once the server confirms), started from the
+    channel list's ⋮ menu via `SessionViewModel.deleteAccount`. `screens/Legal.kt`: the public page URLs
+    (`shoutboxapp.com/privacy`, `/terms`) and the login screen's "by continuing you agree" notice.
   - `BlockRepository`: the personal block list (app-only, open-questions #12), stored in Room; `MessageDao.latest`
     leaves blocked senders out in SQL, so the chat updates at once. Can't block yourself; cleared on logout.
   - `ChannelAccess.kt`: `channelAccess(channelId, channel, currentZone)` = can send, or why not.

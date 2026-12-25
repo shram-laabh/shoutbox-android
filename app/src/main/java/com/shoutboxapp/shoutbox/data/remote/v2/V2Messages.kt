@@ -60,6 +60,18 @@ data class SetChannelNotificationsRequest(val channelId: String, val enabled: Bo
 @Serializable
 data class ChannelHistoryRequest(val channelId: String, val after: String?)
 
+/**
+ * `report` (wire-format.md "Reports"): [userId] is reported, for message [messageId] or (null) as a user. [reason] is
+ * one of [ReportReason]'s wire names; [details] optional, at most 500 characters.
+ */
+@Serializable
+data class ReportRequest(val userId: String, val messageId: String?, val reason: String, val details: String? = null)
+
+/** Why something is reported; [wire] is the `reason` sent. */
+enum class ReportReason(val wire: String) {
+    SPAM("spam"), HARASSMENT("harassment"), HATE("hate"), SEXUAL("sexual"), VIOLENCE("violence"), OTHER("other")
+}
+
 /** `{"channelId", "userId"}`: the payload of `muteMember`, `unmuteMember`, `voteMute` and `removeMember`. */
 @Serializable
 data class MemberRequest(val channelId: String, val userId: String)
@@ -292,6 +304,8 @@ object Operations {
     val tokenAuth = Operation("tokenAuth", TokenAuthRequest.serializer(), LoginReply.serializer())
     val updateFcmToken = Operation("updateFcmToken", UpdateFcmTokenRequest.serializer(), Empty.serializer())
     val logout = Operation("logout", Empty.serializer(), Empty.serializer())
+    val deleteAccount = Operation("deleteAccount", Empty.serializer(), Empty.serializer())
+    val report = Operation("report", ReportRequest.serializer(), Empty.serializer())
     val setUsername = Operation("setUsername", SetUsernameRequest.serializer(), SetUsernameReply.serializer())
     val sendMessage = Operation("sendMessage", SendMessageRequest.serializer(), SendMessageReply.serializer())
     val listChannels = Operation("listChannels", ListChannelsRequest.serializer(), ListChannelsReply.serializer())
@@ -347,6 +361,8 @@ enum class ErrorCode {
     CANNOT_TARGET_SELF,
     REMOVED_FROM_CHANNEL,
     REPLY_NOT_FOUND,
+    USER_NOT_FOUND,
+    REPORT_LIMIT_REACHED,
     INTERNAL,
     UNKNOWN;
 

@@ -160,6 +160,33 @@
     <string name="vote_title">Vote to mute %1$s?</string>
     <string name="vote_body">If 5 people in this area vote within 10 minutes, they can\'t send here for 30 minutes. Nobody sees who voted.</string>
     <string name="vote_counted">Vote recorded.</string>
+
+    <!-- Reports (wire-format.md "Reports") -->
+    <string name="report">Report</string>
+    <string name="report_message_title">Report %1$s\'s message?</string>
+    <string name="report_user_title">Report %1$s?</string>
+    <string name="report_body">Reports go to the Shoutbox team, not to the person you report. What\'s wrong?</string>
+    <string name="report_reason_spam">Spam or scam</string>
+    <string name="report_reason_harassment">Harassment or bullying</string>
+    <string name="report_reason_hate">Hate speech</string>
+    <string name="report_reason_sexual">Sexual content</string>
+    <string name="report_reason_violence">Violence or threats</string>
+    <string name="report_reason_other">Something else</string>
+    <string name="report_details">More details (optional)</string>
+    <string name="report_also_block">Also block %1$s</string>
+    <string name="report_sent">Thanks. The Shoutbox team will look at it.</string>
+    <string name="report_sent_blocked">Thanks. The Shoutbox team will look at it, and you won\'t see their messages any more.</string>
+    <string name="error_user_not_found">That account no longer exists.</string>
+    <string name="error_report_limit_reached">You\'ve sent a lot of reports today. Please try again tomorrow.</string>
+
+    <!-- Terms, privacy and account deletion (open-questions #24, #26) -->
+    <string name="legal_terms">Terms of use</string>
+    <string name="legal_privacy">Privacy policy</string>
+    <string name="legal_notice">By continuing you agree to the %1$s and the %2$s. You must be 18 or older.</string>
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_body">This deletes your account for good: your phone number, username, channel memberships and the messages of yours the server still keeps. Channels you created pass to another member. Messages already delivered stay on other people\'s phones. Your username becomes free for others.</string>
+    <string name="delete_account_confirm">Delete for good</string>
     <string name="event_muted">%1$s was muted by the creator until %2$s</string>
     <string name="event_vote_muted">%1$s was muted by votes until %2$s</string>
     <string name="event_unmuted">%1$s was unmuted</string>
