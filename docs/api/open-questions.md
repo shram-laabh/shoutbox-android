@@ -233,3 +233,11 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
     to every member, plus 2 FCM pushes per closed app). Now: a burst of 5 messages, then 1 a second per user, over all
     channels, kept across reconnects; beyond it `sendMessage` gets `RATE_LIMITED` with `details.retryAfter` (ms). Normal
     typing never reaches it. The numbers are easy to change on the server if real use shows they're wrong.
+
+28. **DECIDED (2026-12-25): Push grouping.** Each closed app got 2 FCM pushes per message (data + notification) and
+    buzzed for every one: in a busy zone, a buzz per message for everyone. Now one notification per channel, replaced
+    by the next (Android tag), at most one every 2 minutes per user and channel: the first message after a quiet
+    spell at once, then "4 new messages · asha_k: …". No data push: the app loads what it missed from the history
+    when the channel opens, so after a long time away only what the server keeps (24 hours, newest 200 per channel)
+    is on the phone. The 2 minutes is one constant on the server (`NoticeQuiet`).
+

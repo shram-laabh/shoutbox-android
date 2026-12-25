@@ -522,14 +522,21 @@ A reply:
   the quote stays even after the original is no longer [kept](#history), and the app can show it without having the
   original. `replyOf` is always `replyTo.messageId` (kept for older apps).
 - No `distance` (zones replace the old distance radius).
-- **FCM push** to members who aren't connected and have [notifications](#setchannelnotifications) on for that
-  channel: a data message with the same fields as strings (`type: "message"`, `messageId`, `channelId`,
-  `channelName`, `senderId`, `senderUsername`, `text`, `timestamp`, and for a reply `replyOf`, `replyToSenderId`,
-  `replyToSenderUsername` and `replyToText`), plus a separate
-  notification (title = `senderUsername · channelName`, or just the sender's username for the default channel;
-  body = text). `channelName` is empty for the default channel. The app drops duplicates by `messageId`.
-- The separate notification push carries `channelId` and `channelName` in its data (nothing else). Android hands
+- **FCM notification** to members who aren't connected and have [notifications](#setchannelnotifications) on for
+  that channel, **grouped** (open-questions #28): one notification per channel, which the next one replaces
+  (Android `tag` and collapse key = `channelId`), and at most one every **2 minutes** per user and channel.
+  - The first message after a quiet spell is notified at once: title = `senderUsername · channelName` (just the
+    sender's username for the default channel), body = text.
+  - Later ones within the 2 minutes are held; when they're up, one notification for all of them replaces the
+    earlier one: title = the channel's name ("Nearby" for the default channel), body =
+    `"<n> new messages · <senderUsername>: <text>"` (the newest). `notification_count` = n.
+  - n counts the channel's messages since the user was last connected; it starts again when they log in. A held
+    notification is dropped if they come back (or log out) first.
+- Its data carries `channelId` and `channelName` only (`channelName` empty for the default channel). Android hands
   them to the app when the notification is tapped, and the app opens that channel.
+- There is **no data push** with the message itself any more (until 2026-12-25 there was one, `type: "message"`;
+  the app still saves one if it comes). The app loads what it missed with [`channelHistory`](#history) when the
+  channel opens.
 
 ### History
 The server keeps every channel's messages for **24 hours, at most the newest 200 per channel** (open-questions #3),

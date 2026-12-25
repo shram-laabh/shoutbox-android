@@ -175,9 +175,9 @@ very small ones (port 8080, encode once) as one PR, then the send limit, then ca
   (accounts, channels and reports are only there)
 
 **Capacity, before real growth**
-- [ ] **Push fan-out:** every message sends 2 FCM pushes to every closed app in the zone or channel. Group them (at
-  most one notification per channel every so often, "5 new messages in Cricket"); needs the owner's choice of how
-  it looks and behaves
+- [x] **Push fan-out** (2026-12-25, open-questions #28): one notification per channel (each replaces the last), at
+  most one every 2 minutes per person ("4 new messages · asha_k: …"), and no more data push: half the FCM requests
+  and far fewer buzzes. Backend PR `push-grouping.main`; no app change needed
 - [ ] **"Nearby" walks every user** for every message (`channelUsers`, offline and long-gone ones too): keep a list
   of users per zone
 - [ ] **The same message is encoded to JSON once per recipient** (`deliver` → `enqueue`): encode once, send the same
