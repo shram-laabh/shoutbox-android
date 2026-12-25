@@ -26,7 +26,19 @@ deletion requests confirmed by hand (open-questions #24–#26).
   `docs/legal/privacy-policy.md` now mirrors the published page. 136 unit tests and 10 instrumented tests (Android
   16 emulator) pass.
 
-**Not yet tested:** the app against the new backend (it isn't deployed until the backend PR is merged).
+**Checked on production after the deploy** (backend #77, app #82 and #83, all merged):
+- `/`, `/privacy`, `/terms` and `/delete-account` return 200, and unknown paths 404. The operator port 8081 can't be
+  reached from outside.
+- Release build, Android 16 emulator, as test_9991: a report of test_9999's message (spam, a note, "Also block"
+  unticked) was accepted by the server.
+- Delete account worked: back at login, and signing in again with the same number asked for a username.
+  The name test_9991 was free again; merachannel (test_9991 was its only member) and test_9991's "Android 16 check"
+  message were gone; test_9999's message was untouched.
+- Still to see on the server: the report in `shoutbox-bin admin reports` (needs the server shell).
+
+The backend's first CI run on #77 failed: CI builds with `go build ./main.go`, which leaves out other files of
+package main. Fixed by moving the operator commands into package `admincli`. Keep new code for package main in
+`main.go` or in its own package.
 
 **Next**
 - Merge and deploy the backend; check the pages and in-app deletion and reporting against production.

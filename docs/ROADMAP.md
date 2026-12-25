@@ -127,7 +127,7 @@ The old Play developer account was **closed for inactivity on 2026-06-21** (it c
   "also block"; reviewed with `shoutbox-bin admin reports`
 - [x] **Terms of use** and the policy as public pages (2026-12-25): `shoutboxapp.com/privacy`, `/terms`, `/delete-account`
   served by the backend; the login screen links them ("by continuing you agree"); the ⋮ menu links them too
-- [ ] After deploy: check the three pages and in-app deletion and reporting against production
+- [x] After deploy: checked the pages and in-app deletion and reporting against production (2026-12-25)
 - [ ] Play Console: Data safety, content rating, target audience, ads
 - [ ] Check whether the app ID `com.shoutboxapp.shoutbox` can be reused; if not, change `applicationId`, register the new
   ID as an Android app in Firebase, and replace `app/google-services.json`
