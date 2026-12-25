@@ -226,3 +226,10 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
 26. **DECIDED (2026-12-25): Terms of use.** Shown at `shoutboxapp.com/terms`. The login screen says "By continuing
     you agree to the Terms and Privacy Policy" with links (acceptance by continuing, not stored on the server). Minimum
     age 18. Developer name "Shoutbox", contact `shoutboxsocial@gmail.com`.
+
+## Abuse protection (2026-12-25)
+
+27. **DECIDED (2026-12-25): Send limit.** Nothing stopped one user or a script from flooding a zone (each message goes
+    to every member, plus 2 FCM pushes per closed app). Now: a burst of 5 messages, then 1 a second per user, over all
+    channels, kept across reconnects; beyond it `sendMessage` gets `RATE_LIMITED` with `details.retryAfter` (ms). Normal
+    typing never reaches it. The numbers are easy to change on the server if real use shows they're wrong.

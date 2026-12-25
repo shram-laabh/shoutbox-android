@@ -34,7 +34,8 @@ Three kinds of message.
 - Success type is the request type + `.ok`. `payload` may be `{}`.
 - `code` is from the fixed list below; the app decides what to show from `code`. `message` is for logs and debugging.
 - Some errors carry a `details` object with facts the app needs (only where a code says so), e.g. `MUTED`:
-  `{"type": "error", "requestId": "r42", "code": "MUTED", "message": "…", "details": {"mutedUntil": 1769001800000}}`.
+  `{"type": "error", "requestId": "r42", "code": "MUTED", "message": "…", "details": {"mutedUntil": 1769001800000}}`,
+  or `RATE_LIMITED`: `"details": {"retryAfter": 800}`.
 - An error not tied to a request (e.g. malformed JSON) has `"requestId": null`.
 
 **Push** (server → app, not a reply): no `requestId`.
@@ -481,7 +482,11 @@ To the removed user only.
 - Only to a channel of the user's current zone that they are a member of (the default channel always).
 - Errors: `NOT_IN_CHANNEL` (not a member, or a custom channel of an old zone), `OUT_OF_ZONE` (the default channel of
   another zone), `CHANNEL_NOT_FOUND`, `USERNAME_REQUIRED`, `MUTED` (with `details.mutedUntil`; see [Moderation](#moderation)),
-  `REPLY_NOT_FOUND`.
+  `REPLY_NOT_FOUND`, `RATE_LIMITED` (see below).
+- **Send limit** (open-questions #27): each user can send a burst of **5** messages, then **1 a second** (a token
+  bucket: 5 tokens, one comes back every second), counted over all channels together and kept across reconnects.
+  A send beyond it gets `RATE_LIMITED` with `details.retryAfter`: milliseconds until the next send would be
+  accepted. Nothing is stored or delivered; the app keeps the text so the user can send it again.
 
 ### `message` (push)
 Sent to every member of the channel whose app is open, **including the sender**; the app matches the sender's copy to its own message
@@ -617,6 +622,7 @@ app). The app links to the first two from the login screen and its menu.
 | `USER_NOT_FOUND` | `report` with an unknown `userId` |
 | `REPORT_LIMIT_REACHED` | `report` when the user already sent 20 reports in the last 24 hours |
 | `REPLY_NOT_FOUND` | `sendMessage` with a `replyOf` the server doesn't keep in that channel (too old, another channel, unknown) |
+| `RATE_LIMITED` | `sendMessage` faster than the send limit (5 at once, then 1 a second); `details.retryAfter` says in how many milliseconds to try again |
 | `INTERNAL` | Server-side failure; the app may retry |
 
 Feature codes are added with their features.
