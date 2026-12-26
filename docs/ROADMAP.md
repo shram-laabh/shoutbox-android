@@ -212,6 +212,23 @@ very small ones (port 8080, encode once) as one PR, then the send limit, then ca
 - [ ] **Owner:** turn on the zone editor: GitHub secret `ADMIN_TOKEN` (backend README "Zone editor"), then add the
   first campuses at `shoutboxapp.com/admin/zones`
 - [ ] Indoor GPS and small defined zones (open-questions #21; the zone editor's margin ring helps)
+- [ ] **Sub-zones** (owner to decide first; idea from 2026-12-26). Example: BITS Pilani as the zone (the top bar
+  shows "BITS Pilani", one campus channel), with hostels inside it as sub-zones, each with its own channel.
+  - **Idea so far:**
+    - each hostel's cells are drawn inside the campus in the zone editor;
+    - each hostel gets one permanent channel, listed under the campus channel;
+    - the channels never expire and have no creator; moderation is a vote to mute, like the campus channel;
+    - hostels don't overlap each other.
+  - **Open:**
+    - who can post in a hostel channel: anyone on campus, or only people located in that hostel? Indoor GPS is often
+      30–100 m off, and hostels are close together;
+    - who is a member and gets its notifications: added at login to the hostel you're in, join by choice, or
+      membership by location only;
+    - whether more than two levels are ever needed.
+  - **Needs:**
+    - backend: sub-zone tables, a check that they lie inside the parent, the editor, channel list, delivery;
+    - contract: a new channel kind;
+    - app: the channel list shows the hostel channels.
 - [ ] Place names for default zones, "Connaught Place" instead of "Nearby" (open-questions #22; check the cost)
 - [ ] `channel_vector` holds two different times in one field (open-questions #19, backend)
 - [ ] Report dialog: its reason rows, note field and "Also block" row don't show their test tags to UI Automator
