@@ -74,7 +74,7 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
      ground), made of finer cells (resolution 8–11+) in any shape. Each cell belongs to exactly one zone, so defined
      zones never overlap (the server rejects an overlap); a defined zone takes its area out of the resolution-7 zone
      around it. Lookup: check the defined zones from the finest resolution down to 8, else the resolution-7 cell.
-     Who defines zones and with what tool: later (start with a hand-filled table on the server).
+     Who defines zones and with what tool: the operator, in a map editor on the server (#29, 2026-12-26).
      Note: today's "nearby" is a 5 km circle (~78 km²), so a default zone is ~15× smaller.
    - **When:** the app asks for the list as soon as it's opened. Channels created later in that zone reach the app
      as a server push, so the list on the phone stays current (part of #8).
@@ -241,3 +241,13 @@ Status key: **OPEN** · **DECIDED** (decision noted inline)
     when the channel opens, so after a long time away only what the server keeps (24 hours, newest 200 per channel)
     is on the phone. The 2 minutes is one constant on the server (`NoticeQuiet`).
 
+## Zones (2026-12-26)
+
+29. **DECIDED (2026-12-26): Zone editor.** Defined zones (#7) are made by the operator on a map page,
+    `shoutboxapp.com/admin/zones`, not a command line. That makes it easier to add many campuses and venues. Search a
+    place, then fill its OpenStreetMap outline, draw one or paint cells, and add a margin ring for indoor GPS (#21).
+    Overlaps with other zones are shown and refused. Protected by an admin token (a GitHub secret; the editor is off
+    without it). After 10 wrong tokens in 10 minutes it refuses everyone for the rest of those 10 minutes. Changes are
+    in use at once, with no restart: people get them at their next login. Changing a zone keeps its id and channels;
+    retiring a zone takes its area away but keeps its id, so its channels stay readable in "Previous areas". No app
+    change: the app already handles zones that appear, change or go away between logins.
