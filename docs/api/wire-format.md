@@ -170,7 +170,9 @@ Decided in open-questions #6 and #7.
 - **Defined zones:** places such as a college building or a concert ground, defined on the server as a set of finer H3
   cells (resolution 8 and up) in any shape. `zoneId` is `"d"` + a number (`"d7"`), `kind` is `"defined"`, `zoneName`
   is the place's name. Each cell belongs to exactly one zone (defined zones never overlap); a defined zone takes its
-  area out of the resolution-7 zone around it.
+  area out of the resolution-7 zone around it. The operator makes and changes them in the zone editor
+  (open-questions #29), while the server runs: a login after a change gets the new zones. A retired defined zone
+  covers no area any more, but its `zoneId` stays valid, so its channels stay readable like any previous zone's.
 - **Lookup:** the defined zones, from the finest resolution down to 8; otherwise the resolution-7 cell.
 - **Border rule:** at login, if the user's previous zone is within ~100 m of the new position, they stay in it, unless
   the new position is inside a defined zone (entering a defined zone is immediate).

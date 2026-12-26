@@ -5,6 +5,32 @@ what was done, what's next, and any open questions or decisions.
 
 ---
 
+## 2026-12-26: zone editor
+**Done**
+- Zone editor (open-questions #29), backend branch `zone-editor.main`:
+  - a map page at `/admin/zones`: search a place (OpenStreetMap), "Fill its outline", draw an outline or paint cells
+    (8 · ~1 km to 12 · ~20 m), margin ring, other zones shown with their names, overlaps red and refused;
+  - API `/admin/api/zones` (list, define, change, retire), with the `ADMIN_TOKEN` Bearer token;
+  - changes are in use without a restart (the zone map is swapped);
+  - retired zones keep their id, so their channels stay readable;
+  - overlap checks no longer go through every cell;
+  - Leaflet and h3-js are served by the backend itself;
+  - the deploy writes the token from the GitHub secret.
+- Checks:
+  - backend tests pass (`./wsv2`, `./web`, `./pushnotif` with -race);
+  - tried locally in Chrome: the IIT Delhi outline gave 109 cells, saved as d1; a cell inside it turned red and
+    disabled Save; the margin ring skipped the cell inside d1.
+- No app change: the app already handles zones that appear, change or are retired between logins.
+
+**Next:**
+- Merge `zone-editor.main`.
+- Owner: create a token (`openssl rand -base64 36`) and save it as the GitHub secret `ADMIN_TOKEN`, then re-run the
+  deploy; its log should say "zone editor on".
+- Then define the first campuses. Test with a phone: log in inside the zone and check the zone name in the top bar.
+
+**Notes:**
+- A changed zone reaches people at their next login (each time the app is opened), not while it's open.
+
 ## 2026-12-25: push grouping; send limit and port 8080 live
 **Done**
 - Send limit (backend #80, app #87) and port 8080 (backend #81) merged and deployed: `http://shoutboxapp.com:8080`

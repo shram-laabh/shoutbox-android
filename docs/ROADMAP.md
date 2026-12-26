@@ -204,10 +204,14 @@ very small ones (port 8080, encode once) as one PR, then the send limit, then ca
   message log (backend PR #78; memory first, SQLite in batches every 200 ms, clean shutdown on deploy)
 
 ## Later (not needed for launch)
+- [x] **Zone editor** (2026-12-26, open-questions #29): defined zones made on a map at `/admin/zones` (search,
+  OpenStreetMap outline, draw, paint, margin ring), in use without a restart; backend branch `zone-editor.main`
 - Scaling beyond one server: notes only, not planned (`docs/SCALING.md`); first see how the product does
 - [ ] Backend: store location less precisely (round the stored coordinates; only the zone is needed after login)
 - [ ] `clientMessageId`, so a retried send isn't stored twice (open-questions #20)
-- [ ] Indoor GPS and small defined zones (open-questions #21)
+- [ ] **Owner:** turn on the zone editor: GitHub secret `ADMIN_TOKEN` (backend README "Zone editor"), then add the
+  first campuses at `shoutboxapp.com/admin/zones`
+- [ ] Indoor GPS and small defined zones (open-questions #21; the zone editor's margin ring helps)
 - [ ] Place names for default zones, "Connaught Place" instead of "Nearby" (open-questions #22; check the cost)
 - [ ] `channel_vector` holds two different times in one field (open-questions #19, backend)
 - [ ] Report dialog: its reason rows, note field and "Also block" row don't show their test tags to UI Automator
