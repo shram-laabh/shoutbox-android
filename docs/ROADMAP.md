@@ -184,6 +184,16 @@ very small ones (port 8080, encode once) as one PR, then the send limit, then ca
   bytes
 - [ ] **Reconnect rush after each deploy:** every app reconnects at once, and each login writes to the database
   several times. App: a random extra delay before reconnecting; backend: fewer writes per login
+- [ ] **Deploy glitch** (discussed 2026-12-26, to revisit): each deploy disconnects everyone for about 10–20 s
+  (`docker-compose down` stops Caddy too, and the app's retry waits grow 1, 2, 4, 8, 16 s). Planned fixes, small:
+  1. Backend: `docker-compose up -d` without `down`, so only changed containers restart (Caddy stays up).
+  2. Backend: `lb_try_duration 15s` in the Caddyfile's `reverse_proxy`: Caddy holds reconnecting phones until the new
+     app is up, instead of refusing them.
+  3. App: after a "going away" close (the server's shutdown), retry after a random 0.5–3 s, not the growing backoff
+     (also spreads the reconnect rush).
+  4. App: show "Connecting…" only after about 3 s without a connection.
+  Together: a 1–3 s gap users rarely see. Later: sends retry by themselves (needs `clientMessageId`, open-questions
+  #20). True zero downtime needs moving in-memory state between processes: Stage 2 work (`docs/SCALING.md`)
 - [x] **Monitoring dashboard and alerts** (2026-12-25, backend PR #79): Grafana Cloud free plan. The Alloy agent on the
   server sends the app's metrics and the server's CPU, memory, disk and network every 30 s. The dashboard "Shoutbox
   backend" and 13 email alerts (server down, errors, message log, pushes, disk, memory, CPU, new reports, waiting
